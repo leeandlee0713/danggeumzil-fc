@@ -114,7 +114,15 @@ export function Video({ url, title }: { url: string; title: string }) {
     />
   ) : null
 }
-export function Save({ label = '저장', error }: { label?: string; error?: string }) {
+export function Save({
+  label = '저장',
+  error,
+  busy = false,
+}: {
+  label?: string
+  error?: string
+  busy?: boolean
+}) {
   return (
     <div className="full">
       {error && (
@@ -122,8 +130,8 @@ export function Save({ label = '저장', error }: { label?: string; error?: stri
           {error}
         </p>
       )}
-      <button type="submit" className="btn primary w-full">
-        {label}
+      <button type="submit" disabled={busy} aria-busy={busy} className="btn primary w-full">
+        {busy ? '처리 중…' : label}
       </button>
     </div>
   )

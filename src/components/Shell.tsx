@@ -38,10 +38,10 @@ const protectedPaths = new Set(members.slice(1).map(([to]) => to))
 function Login({ complete }: { complete: () => void }) {
   const { login } = useAuth()
   const [error, setError] = useState('')
-  function submit(e: FormEvent<HTMLFormElement>) {
+  async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const form = new FormData(e.currentTarget)
-    const issue = login(getText(form, 'pin'))
+    const issue = await login(getText(form, 'pin'))
     if (issue) setError(issue)
     else complete()
   }
@@ -157,7 +157,7 @@ function Brand() {
     </Link>
   )
 }
-export function Shell({ children }: { children: ReactNode }) {
+export function Shell({ children, opening }: { children: ReactNode; opening: boolean }) {
   const { signedIn, player } = useAuth()
   const { pathname, search } = useLocation()
   const [pop, setPop] = useState<'login' | 'menu' | 'account' | null>(null)
@@ -262,7 +262,7 @@ export function Shell({ children }: { children: ReactNode }) {
           )
         })}
       </nav>
-      {(pop === 'login' || restricted) && (
+      {!opening && (pop === 'login' || restricted) && (
         <Modal title="선수단 로그인" close={dismiss}>
           <Login
             complete={() => {

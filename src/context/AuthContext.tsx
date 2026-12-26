@@ -3,22 +3,27 @@ import { useClub, useStored } from './ClubContext'
 import type { Player } from '../data/types'
 
 // 데모용 화면 전환입니다. 실제 운영 시 이 공급자를 서버 인증 및 접근 정책과 함께 교체하세요.
-const PIN = '2026'
+const demoCheck = '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4'
 type Auth = {
   signedIn: boolean
   player?: Player
   voterId: string
-  login: (pin: string) => string
+  login: (pin: string) => Promise<string>
   connect: (id: string) => void
   logout: () => boolean
 }
 const AuthContext = createContext<Auth | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const { data, toast, patch } = useClub()
-  const [session, setSession] = useStored<{ playerId: string } | null>('auth', null)
+  const [session, setSession] = useStored<{ playerId: string } | null>('auth-v2', null)
   const player = data.players.find((p) => p.id === session?.playerId)
-  function login(pin: string) {
-    if (pin !== PIN) return 'PIN이 일치하지 않습니다.'
+  async function login(pin: string) {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(pin))
+    if (
+      Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, '0')).join('') !==
+      demoCheck
+    )
+      return 'PIN이 일치하지 않습니다.'
     return setSession({ playerId: '' })
       ? ''
       : '로그인하려면 브라우저의 사이트 데이터 저장을 허용해 주세요.'
