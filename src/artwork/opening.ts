@@ -27,11 +27,12 @@ function line(group: SVGGElement, row: number) {
   const side = upper ? -1 : 1
   const anchor = upper ? 63.5 : 152.5
   const start = upper ? 30 : 330
-  // Grow away from the shared seam, keeping the lines close through each accent.
-  const pulse = (ms: number, i: number) => {
-    const t = ms - (upper ? i : letters.length - i - 1) * 32
-    return smooth(t, 1120, 1300) - smooth(t, 1300, 1490)
-  }
+  // Keep each glyph in the same box until the initials start to merge.
+  const spacing = 6
+  const span = 304
+  const height = 0.71
+  const widthScale = span / (width + spacing * (letters.length - 1))
+  const initialX = 108 - span / 2 + widthScale * 30
   let finished = false
   return (ms: number, travel: number) => {
     if (finished || ms < start) return
@@ -39,13 +40,6 @@ function line(group: SVGGElement, row: number) {
     opacity(group, smooth(ms, start, start + 180))
 
     const cut = smooth(ms, 1230 + 40 * row, 1610 + 40 * row)
-    const spacing = mix(6, 10, cut)
-    const span = mix(304, 330, cut)
-    const height = mix(0.71, 0.74, cut)
-    // Include the D's left spur so the outside edges of the two lines align.
-    const spur = upper ? 4 * cut : 0
-    const widthScale = span / (width + spacing * (letters.length - 1) + spur)
-    const initialX = 108 - span / 2 + widthScale * (30 + spur)
     const slide = side * (1 - enter) * travel
 
     // The lower G travels farther. Separate the initials horizontally first.
@@ -74,12 +68,10 @@ function line(group: SVGGElement, row: number) {
         if (!remaining) continue
         cursor += spacing * remaining
       }
-      const lift = pulse(ms, i) * 0.32
-      const rise = 44 * collapse - (upper ? 100 * lift : 0)
       glyph.path.setAttribute('d', join && glyph.join ? glyph.join(join) : glyph.cut(cut))
       glyph.path.setAttribute(
         'transform',
-        `translate(${cursor} ${rise}) scale(${remaining} ${1 + lift - 0.88 * collapse})`,
+        `translate(${cursor} ${44 * collapse}) scale(${remaining} ${1 - 0.88 * collapse})`,
       )
       cursor += glyph.width * remaining
     }

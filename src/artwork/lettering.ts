@@ -27,18 +27,19 @@ function glyph(width: number, round: string, block: string, badge?: string) {
 }
 
 // Bespoke condensed lettering on a 100-unit cap height. D and G keep their
-// counters and the G crossbar throughout the transition.
+// counters and the G crossbar throughout the transition. The spurs only extend
+// during the badge merge so both type styles occupy identical bounds.
 export const alphabet = {
   D: glyph(
     60,
     'M0 0L30 0Q60 0 60 30L60 70Q60 100 30 100L18 100 0 100 0 86 0 14ZM22 20L30 20Q38 20 38 29L38 71Q38 80 30 80L22 80Z',
-    'M-4 0L48 0Q54 6 60 12L60 88Q54 94 48 100L18 100 -4 100 0 94 0 6ZM21 20L35 20Q37 22 39 24L39 76Q37 78 35 80L21 80Z',
+    'M0 0L48 0Q54 6 60 12L60 88Q54 94 48 100L18 100 0 100 0 94 0 6ZM21 20L35 20Q37 22 39 24L39 76Q37 78 35 80L21 80Z',
     dg.d,
   ),
   G: glyph(
     60,
     'M0 30Q0 0 30 0L30 0Q60 0 60 30L60 35 38 35 38 28Q38 20 30 20Q22 20 22 29L22 71Q22 80 30 80Q38 80 38 71L38 62 29 62 29 44 60 44 60 70Q60 100 30 100L30 100 30 100Q0 100 0 70Z',
-    'M0 12Q6 6 12 0L64 0Q62 3 60 6L60 35 39 35 39 20Q32 20 25 20Q23 22 21 24L21 76Q23 78 25 80Q32 80 39 80L39 62 28 62 28 44 60 44 60 94Q62 97 64 100L32 100 12 100Q6 94 0 88Z',
+    'M0 12Q6 6 12 0L60 0Q60 3 60 6L60 35 39 35 39 20Q32 20 25 20Q23 22 21 24L21 76Q23 78 25 80Q32 80 39 80L39 62 28 62 28 44 60 44 60 94Q60 97 60 100L32 100 12 100Q6 94 0 88Z',
     dg.g,
   ),
   A: glyph(
