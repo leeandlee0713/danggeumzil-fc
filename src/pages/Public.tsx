@@ -391,8 +391,9 @@ function RequestForm({ join }: { join: boolean }) {
       <div className="full privacy-note">
         <p className="muted">
           당금질FC 운영진이 신청 확인과 연락을 위해 이름, 휴대전화 번호와 신청 내용을 수집합니다.
-          신청서는 접수 후 30일 동안 운영진만 열람할 수 있습니다. 동의를 거부하면 신청서를 보낼 수
-          없습니다.
+          운영진 비밀번호로 인증한 사람은 접수 후 30일 동안 신청서를 볼 수 있습니다. 30일이 지나면
+          열람이 차단되고, 다음 로그인이나 운영진 인증, 신청 접수 때 삭제됩니다. 동의하지 않으면
+          신청서를 보낼 수 없습니다.
         </p>
         <label className="check mt-3">
           <input type="checkbox" name="consent" required />
