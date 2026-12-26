@@ -13,6 +13,7 @@ import {
   Shirt,
   Trophy,
 } from 'lucide-react'
+import { LOGO } from '../brand'
 import { Calendar, Tournaments } from '../components/Calendar'
 import { Add, Empty, Head, Modal, MonthPicker, Save, Section, Tabs, Video } from '../components/UI'
 import { reason } from '../server'
@@ -433,76 +434,54 @@ function Connection() {
 export function Dashboard() {
   const { data } = useClub()
   const [editing, setEditing] = useState(false)
-  const [detail, showDetail] = useState(false)
-  const next = upcoming(data.matches)[0]
   const notice = data.entries.find((e) => e.category === '공지')
+  const next = upcoming(data.matches)[0]
   return (
-    <div className="home-feed">
-      <section className={'cloth member-cloth' + (next ? ' has-fixture' : '')}>
-        <div className="cloth-top">
-          <div className="dashboard-panel">
-            <div className="section-head">
-              <h1>다음 경기</h1>
-              <Link className="text-link" to="/matches">
-                전체 일정 <ArrowRight size={16} />
-              </Link>
-            </div>
-            {next ? (
-              <>
-                <button type="button" className="fixture-button" onClick={() => showDetail(true)}>
-                  <b>
-                    당금질FC <i>VS</i> {next.opponent}
-                  </b>
-                  <ChevronRight size={18} />
-                  <span>
-                    {dateLabel(next.date)} · {next.time} · {next.venue}
-                  </span>
-                </button>
-                <Voting match={next} />
-              </>
-            ) : (
-              <div className="no-next">
-                <span>예정된 경기가 없습니다.</span>
-                <Add label="경기 등록" action={() => setEditing(true)} />
-              </div>
-            )}
+    <>
+      {(notice || data.club.notice) && (
+        <div className="bg-brand text-white">
+          <div className="wrap flex gap-3 items-center py-3 text-sm font-semibold">
+            <Megaphone size={17} />
+            {notice ? <Link to="/media?tab=notice">{notice.title}</Link> : data.club.notice}
           </div>
         </div>
-        <div className="cloth-space" role="img" aria-label="붉은 원단에 수놓은 DG 엠블럼" />
-        <div className="cloth-bottom">
-          <div className="dashboard-panel">
-            {(notice || data.club.notice) && (
-              <Link to={notice ? '/media?tab=notice' : '/club-ops'} className="notice-link">
-                <Megaphone size={16} />
-                <b>공지</b>
-                <span>{notice?.title || data.club.notice}</span>
-                <ChevronRight size={15} />
-              </Link>
-            )}
-            <Leaders />
-            <Connection />
-          </div>
-        </div>
-      </section>
-      <div className="wrap shortcuts">
-        {[
-          ['/squad?tab=tactics', '전술'],
-          ['/club-ops', '팀 운영 및 회비'],
-          ['/media', '미디어 및 라운지'],
-        ].map(([path, label]) => (
-          <Link key={path} to={path}>
-            {label}
-            <ChevronRight size={18} />
-          </Link>
-        ))}
-      </div>
-      {detail && next && (
-        <Modal title="다음 경기" close={() => showDetail(false)} wide>
-          <MatchCard match={next} home />
-        </Modal>
       )}
-      {editing && <MatchEditor close={() => setEditing(false)} done={() => setEditing(false)} />}
-    </div>
+      <div className="wrap space-end">
+        <Head en="LOCKER ROOM" title="다음 경기">
+          <Link className="text-link" to="/matches">
+            전체 일정 <ArrowRight size={17} />
+          </Link>
+        </Head>
+        <Connection />
+        {next ? (
+          <MatchCard match={next} home />
+        ) : (
+          <div className="welcome">
+            <div>
+              <h2>예정된 경기가 없습니다.</h2>
+              <p>경기를 등록하면 이곳에서 참석 여부를 투표할 수 있습니다.</p>
+              <Add label="경기 등록" action={() => setEditing(true)} />
+            </div>
+            <img alt="DG" src={LOGO.color} />
+          </div>
+        )}
+        <div className="shortcuts">
+          {[
+            ['/squad', '스쿼드'],
+            ['/club-ops', '팀 운영 및 회비'],
+            ['/media', '미디어 및 라운지'],
+          ].map(([path, label]) => (
+            <Link key={path} to={path}>
+              {label}
+              <ChevronRight size={18} />
+            </Link>
+          ))}
+        </div>
+        <Leaders />
+
+        {editing && <MatchEditor close={() => setEditing(false)} done={() => setEditing(false)} />}
+      </div>
+    </>
   )
 }
 

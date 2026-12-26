@@ -25,8 +25,6 @@
 
 ## 로고와 초기 자료 변경
 
-홈의 자수 배경은 구단 DG 엠블럼을 사용한 디자인 이미지입니다. `public/assets/dg-knit.webp`와 `public/assets/dg-knit-wide.webp`를 화면 비율에 따라 사용합니다.
-
 | 항목                                        | 위치                                                             |
 | ------------------------------------------- | ---------------------------------------------------------------- |
 | 컬러 및 흰색 로고                           | `public/assets/logo-dg.svg`, `public/assets/logo-dg-white.svg` |

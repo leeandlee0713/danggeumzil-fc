@@ -1,7 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowRight, ArrowUpRight, Check, ChevronDown, Plus } from 'lucide-react'
-import { LOGO } from '../brand'
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Maximize2,
+  Plus,
+} from 'lucide-react'
+import { asset, LOGO } from '../brand'
 import { Kit } from '../components/Kit'
 import { Head, Modal, Save } from '../components/UI'
 import { useClub } from '../context/ClubContext'
@@ -66,6 +74,8 @@ function Product({ index, close }: { index: number; close: () => void }) {
 }
 
 export function PublicHome() {
+  const [slide, setSlide] = useState(0)
+  const [view, setView] = useState<number | null>(null)
   const [featured, setFeatured] = useState<Entry[]>([])
   const { data } = useClub()
   useEffect(() => {
@@ -80,45 +90,82 @@ export function PublicHome() {
     }
   }, [])
   const items = [...featured, ...data.media.filter((m) => m.public)].slice(0, 3)
+  const flip = () => setSlide((x) => 1 - x)
+  const touchStart = useRef<[number, number] | null>(null)
   return (
-    <div className="home-feed">
-      <section className="cloth guest-cloth">
-        <div className="cloth-top guest-title">
-          <p className="cloth-kicker">당금질FC 공식 홈페이지</p>
-          <h1>DANGGUMZIL FC</h1>
-        </div>
-        <div className="cloth-space" role="img" aria-label="붉은 원단에 수놓은 DG 엠블럼" />
-        <div className="cloth-bottom guest-actions">
-          <div className="flex gap-3 justify-center">
-            <Link to="/contact" className="btn primary">
-              친선전 신청
-              <ArrowUpRight size={18} />
-            </Link>
-            <Link to="/contact?type=join" className="btn secondary">
-              입단 문의
-              <ArrowUpRight size={18} />
-            </Link>
+    <>
+      <section
+        className={'hero hero-' + slide}
+        aria-label="당금질FC"
+        aria-roledescription="슬라이드"
+        onTouchStart={(e) => {
+          const touch = e.touches[0]
+          touchStart.current = e.touches.length === 1 ? [touch.clientX, touch.clientY] : null
+        }}
+        onTouchEnd={(e) => {
+          if (!touchStart.current) return
+          const [x, y] = touchStart.current
+          touchStart.current = null
+          const dx = Math.abs(e.changedTouches[0].clientX - x)
+          const dy = Math.abs(e.changedTouches[0].clientY - y)
+          if (dx > 60 && dx > dy * 1.5) flip()
+        }}
+      >
+        <div className="wrap hero-inner">
+          <div className="hero-body">
+            <div className="hero-tag">
+              <i />
+              당금질FC 공식 홈페이지
+            </div>
+            <h1>
+              DANGGUMZIL <span>FC</span>
+            </h1>
+            <div className="hero-actions">
+              <Link to="/contact" className="btn primary">
+                친선전 신청 <ArrowUpRight size={19} />
+              </Link>
+              <Link to="/contact?type=join" className="btn secondary">
+                입단 문의 <ArrowUpRight size={19} />
+              </Link>
+            </div>
+          </div>
+          <div className="hero-visual" key={slide}>
+            <img src={asset('brush.svg')} className="brush" alt="" />
+            {slide === 0 ? (
+              <Kit detail className="show-kit" />
+            ) : (
+              <img src={LOGO.color} alt="DG 엠블럼" className="show-crest" />
+            )}
+          </div>
+          <div className="switcher">
+            <button onClick={flip} aria-label="이전 슬라이드">
+              <ChevronLeft size={20} />
+            </button>
+            <span aria-live="polite">0{slide + 1}</span>
+            <div className="progress">
+              <i style={{ left: slide * 50 + '%' }} />
+            </div>
+            <span className="total">02</span>
+            <button onClick={flip} aria-label="다음 슬라이드">
+              <ChevronRight size={20} />
+            </button>
           </div>
           <button
-            className="club-jump"
-            onClick={() =>
-              document.querySelector('.identity')?.scrollIntoView({
-                behavior: matchMedia('(prefers-reduced-motion: reduce)').matches
-                  ? 'auto'
-                  : 'smooth',
-              })
-            }
+            className="enlarge"
+            onClick={() => setView(1 - slide)}
+            aria-label={slide === 0 ? '홈 유니폼 확대' : '엠블럼 확대'}
           >
-            클럽 엠블럼과 홈 유니폼 <ChevronDown size={16} />
+            <Maximize2 size={16} />
+            {slide === 0 ? 'HOME KIT' : 'EMBLEM'}
           </button>
         </div>
       </section>
+      {view !== null && <Product index={view} close={() => setView(null)} />}
       <Identity />
       {items.length > 0 && <Gallery items={items} />}
-    </div>
+    </>
   )
 }
-
 export function About() {
   const {
     data: { club },

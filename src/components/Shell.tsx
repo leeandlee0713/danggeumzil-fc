@@ -184,7 +184,6 @@ export function Shell({ children, opening }: { children: ReactNode; opening: boo
   const navigate = useNavigate()
   const restricted =
     !team.restoring && !signedIn && protectedPaths.has(pathname.replace(/\/+$/, ''))
-  const home = pathname === '/'
   const mobile = signedIn ? members : members.slice(0, 4)
   const links = signedIn ? members : baseLinks
   const menu = signedIn ? [...members, ...baseLinks.slice(1)] : baseLinks
@@ -218,7 +217,7 @@ export function Shell({ children, opening }: { children: ReactNode; opening: boo
       >
         본문 바로가기
       </a>
-      <header className={home ? 'mast on-cloth' : 'mast'}>
+      <header className="mast">
         <div className="wrap mast-inner">
           <Brand />
           <nav aria-label="주 메뉴" className="desk-nav">
@@ -290,10 +289,7 @@ export function Shell({ children, opening }: { children: ReactNode; opening: boo
           <small>© DANGGUMZIL FC</small>
         </div>
       </footer>
-      <nav
-        className={`bottom-nav${signedIn ? ' full-nav' : ''}${home ? ' on-cloth' : ''}`}
-        aria-label="하단 메뉴"
-      >
+      <nav className={`bottom-nav${signedIn ? ' full-nav' : ''}`} aria-label="하단 메뉴">
         {[...mobile, ['more', '더보기']].map(([to, label], i) => {
           const Icon = to === 'more' ? Ellipsis : bottom[i]
           return (
