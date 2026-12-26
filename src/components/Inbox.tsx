@@ -80,7 +80,7 @@ export function Inbox() {
               />
             </label>
             <p className="muted">
-              선수단 PIN과 별도로 발급한 비밀번호를 입력해 주세요. 1시간 후 자동으로 잠깁니다.
+              인증 후 1시간이 지나면 자동으로 잠깁니다. 확인을 마치면 신청함을 잠가 주세요.
             </p>
             <Save label="신청함 열기" error={error} busy={team.pending} />
           </form>
