@@ -1,0 +1,279 @@
+import { useState, type FormEvent } from 'react'
+import { ArrowDown, ArrowUp, ArrowUpDown, Pencil, UsersRound } from 'lucide-react'
+import { useClub } from '../context/ClubContext'
+import { useAuth } from '../context/AuthContext'
+import { type Player, type Position, type RecordKey, type Stats, positions } from '../data/types'
+import { getText, stat, uid } from '../lib'
+import { Add, Empty, Head, Modal, Save, Section, Tabs } from '../components/UI'
+import { Kit } from '../components/Kit'
+
+type Metric = RecordKey | 'points'
+const labels: [Metric, string][] = [
+  ['attendance', '출석률'],
+  ['goals', '득점'],
+  ['assists', '어시스트'],
+  ['points', '공격포인트'],
+  ['clean', '클린시트'],
+  ['mom', 'MOM'],
+]
+
+function PlayerForm({ existing, close }: { existing?: Player; close: () => void }) {
+  const { data, savePlayer } = useClub()
+  const { player, connect } = useAuth()
+  const [error, setError] = useState('')
+  const [position, setPosition] = useState<Position | ''>(existing?.position ?? '')
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const form = new FormData(e.currentTarget)
+    const field = (name: string) => getText(form, name)
+    if (!field('name') || !position) return setError('이름과 포지션을 확인해 주세요.')
+    const number = Number(field('number'))
+    if (data.players.some((p) => p.number === number && p.id !== existing?.id))
+      return setError('다른 선수가 사용 중인 등번호입니다.')
+    const stats: Stats = {}
+    for (const [key] of labels)
+      if (key !== 'points' && field(key) !== '') stats[key] = Number(field(key))
+    const id = existing?.id ?? uid()
+    if (
+      !savePlayer({
+        id,
+        name: field('name'),
+        number,
+        position,
+        secondary: field('secondary'),
+        nickname: field('nickname'),
+        foot: field('foot'),
+        bio: field('bio'),
+        stats,
+      })
+    ) {
+      setError('저장 공간을 확인해 주세요.')
+      return
+    }
+    if (form.has('own')) connect(id)
+    else if (player?.id === id) connect('')
+    close()
+  }
+  return (
+    <Modal title={existing ? '프로필 및 기록 수정' : '선수 등록'} close={close} wide>
+      <form className="fields two" onSubmit={submit}>
+        <label>
+          이름
+          <input required maxLength={20} name="name" defaultValue={existing?.name} />
+        </label>
+        <label>
+          등번호
+          <input
+            required
+            type="number"
+            min="0"
+            max="99"
+            name="number"
+            defaultValue={existing?.number}
+          />
+        </label>
+        <label>
+          주 포지션
+          <select
+            required
+            value={position}
+            onChange={(e) => setPosition(e.target.value as Position)}
+          >
+            <option value="">선택</option>
+            {positions.map((p) => (
+              <option key={p}>{p}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          부 포지션
+          <select name="secondary" defaultValue={existing?.secondary}>
+            <option value="">선택 안 함</option>
+            {positions
+              .filter((p) => p !== position)
+              .map((p) => (
+                <option key={p}>{p}</option>
+              ))}
+          </select>
+        </label>
+        <label>
+          주발
+          <select name="foot" defaultValue={existing?.foot}>
+            <option value="">선택 안 함</option>
+            {['오른발', '왼발', '양발'].map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          별명
+          <input maxLength={18} name="nickname" defaultValue={existing?.nickname} />
+        </label>
+        <label className="full">
+          한 줄 소개
+          <input maxLength={90} name="bio" defaultValue={existing?.bio} />
+        </label>
+        <label className="full check">
+          <input
+            type="checkbox"
+            name="own"
+            defaultChecked={!!player && player.id === existing?.id}
+          />
+          내 선수 프로필로 연결
+        </label>
+        <details className="full border-t border-line pt-4">
+          <summary className="font-bold cursor-pointer">시즌 기록 입력</summary>
+          <p className="muted my-3">
+            시즌 합계를 직접 입력하세요. 공격포인트는 득점과 어시스트를 더해 계산합니다.
+          </p>
+          <div className="fields two">
+            {labels.map(
+              ([key, label]) =>
+                key !== 'points' &&
+                (key !== 'clean' || position === 'GK') && (
+                  <label key={key}>
+                    {label}
+                    {key === 'attendance' ? ' (%)' : ''}
+                    <input
+                      type="number"
+                      min="0"
+                      step={key === 'attendance' ? 0.1 : 1}
+                      max={key === 'attendance' ? 100 : 9999}
+                      name={key}
+                      defaultValue={existing?.stats[key]}
+                    />
+                  </label>
+                ),
+            )}
+          </div>
+        </details>
+        <Save error={error} />
+      </form>
+    </Modal>
+  )
+}
+function Records({ players, edit }: { players: Player[]; edit: (p: Player) => void }) {
+  const [sort, setSort] = useState<Metric>('goals')
+  const [desc, setDesc] = useState(true)
+  const rows = [...players].sort((a, b) => {
+    const x = stat(a, sort),
+      y = stat(b, sort)
+    if (x === undefined || y === undefined) return Number(x === undefined) - Number(y === undefined)
+    return (x - y) * (desc ? -1 : 1)
+  })
+  return (
+    <section className="mt-14">
+      <Section title="시즌 기록실" />
+      <div className="scroll-table" tabIndex={0} role="region" aria-label="시즌 기록 가로 스크롤">
+        <table className="stats-table">
+          <thead>
+            <tr>
+              <th>선수</th>
+              {labels.map(([key, label]) => {
+                const Icon = sort !== key ? ArrowUpDown : desc ? ArrowDown : ArrowUp
+                return (
+                  <th
+                    key={key}
+                    aria-sort={sort === key ? (desc ? 'descending' : 'ascending') : 'none'}
+                  >
+                    <button
+                      className="inline-flex items-center gap-1"
+                      onClick={() => {
+                        setDesc(key === sort ? !desc : true)
+                        setSort(key)
+                      }}
+                    >
+                      {label}
+                      <Icon size={14} />
+                    </button>
+                  </th>
+                )
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((p) => (
+              <tr key={p.id}>
+                <td>
+                  <button className="font-bold" onClick={() => edit(p)}>
+                    <b className="text-brand mr-2">{p.number}</b>
+                    {p.name}
+                  </button>
+                </td>
+                {labels.map(([key]) => {
+                  const value = stat(p, key)
+                  return (
+                    <td key={key}>
+                      {value === undefined ? '—' : value + (key === 'attendance' ? '%' : '')}
+                    </td>
+                  )
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted mt-3">항목을 눌러 정렬할 수 있습니다. 미등록 기록은 대시로 표시합니다.</p>
+    </section>
+  )
+}
+export function Squad() {
+  const {
+    data: { players },
+  } = useClub()
+  const { player } = useAuth()
+  const [filter, setFilter] = useState('ALL')
+  const [edit, setEdit] = useState<Player | 'new' | null>(null)
+  const shown = players.filter((p) => filter === 'ALL' || p.position === filter)
+  return (
+    <div className="wrap space-end">
+      <Head en="SQUAD & STATS" title="스쿼드">
+        <Add label="선수 등록" action={() => setEdit('new')} />
+      </Head>
+      <Tabs label="포지션" items={['ALL', ...positions]} current={filter} change={setFilter} />
+      {shown.length === 0 ? (
+        <Empty icon={UsersRound}>
+          {players.length ? '이 포지션에 등록된 선수가 없습니다.' : '등록된 선수가 없습니다.'}
+        </Empty>
+      ) : (
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3 md:gap-x-6 gap-y-8">
+          {shown.map((p) => (
+            <button
+              key={p.id}
+              className="player"
+              onClick={() => setEdit(p)}
+              aria-label={p.name + ' 프로필 및 기록 수정'}
+            >
+              <div className="player-art">
+                <span>{p.position}</span>
+                <Kit number={p.number} />
+              </div>
+              <div className="flex items-center justify-between gap-1 mt-3">
+                <b className="text-lg md:text-xl">
+                  <span className="text-brand mr-2">{p.number}</span>
+                  {p.name}
+                  {player?.id === p.id && ' (나)'}
+                </b>
+                <Pencil size={14} />
+              </div>
+              <p className="text-sm font-semibold my-1">
+                {[p.position, p.secondary, p.foot, p.nickname].filter(Boolean).join(' · ')}
+              </p>
+              {p.bio && <p className="muted">{p.bio}</p>}
+            </button>
+          ))}
+        </div>
+      )}
+      {players.length > 0 && <Records players={players} edit={setEdit} />}
+      {edit && (
+        <PlayerForm
+          existing={edit === 'new' ? undefined : edit}
+          close={() => {
+            setFilter('ALL')
+            setEdit(null)
+          }}
+        />
+      )}
+    </div>
+  )
+}

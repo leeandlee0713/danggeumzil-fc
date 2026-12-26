@@ -1,0 +1,298 @@
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import {
+  ArrowUpRight,
+  CalendarDays,
+  ChevronRight,
+  CircleUserRound,
+  Ellipsis,
+  House,
+  LogOut,
+  Menu,
+  UserRound,
+  UsersRound,
+  Wallet,
+} from 'lucide-react'
+import { LOGO } from '../brand'
+import { useAuth } from '../context/AuthContext'
+import { useClub } from '../context/ClubContext'
+import { getText, stat, thisMonth } from '../lib'
+import { Modal, Save } from './UI'
+
+const baseLinks = [
+  ['/', '홈'],
+  ['/about', '팀 소개'],
+  ['/contact', '친선전 신청'],
+  ['/contact?type=join', '입단 문의'],
+]
+const members = [
+  ['/', '홈'],
+  ['/matches', '매치'],
+  ['/squad', '스쿼드'],
+  ['/club-ops', '운영'],
+  ['/media', '미디어'],
+]
+const bottom = [House, CalendarDays, UsersRound, Wallet, Ellipsis]
+const protectedPaths = new Set(members.slice(1).map(([to]) => to))
+
+function Login({ complete }: { complete: () => void }) {
+  const { login } = useAuth()
+  const [error, setError] = useState('')
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const form = new FormData(e.currentTarget)
+    const issue = login(getText(form, 'pin'))
+    if (issue) setError(issue)
+    else complete()
+  }
+  return (
+    <form className="fields" onSubmit={submit}>
+      <img src={LOGO.color} className="w-24 mx-auto my-2" alt="DGZ" />
+      <label>
+        선수단 PIN
+        <input
+          name="pin"
+          type="password"
+          pattern="[0-9]{4}"
+          required
+          inputMode="numeric"
+          maxLength={4}
+          autoComplete="off"
+          placeholder="숫자 4자리"
+          autoFocus
+        />
+      </label>
+      <Save label="로그인" error={error} />
+      <p className="muted text-center">데모 모드 · 이 브라우저에 로그인 상태가 유지됩니다.</p>
+    </form>
+  )
+}
+
+function Account({ close }: { close: () => void }) {
+  const { player, connect, logout } = useAuth()
+  const { data, toast, reset } = useClub()
+  const navigate = useNavigate()
+  const attendance = player?.stats.attendance
+  return (
+    <div className="fields">
+      {data.players.length > 0 ? (
+        <label>
+          내 선수 프로필
+          <select value={player?.id ?? ''} onChange={(e) => connect(e.target.value)}>
+            <option value="">선수를 선택하세요</option>
+            {data.players.map((p) => (
+              <option key={p.id} value={p.id}>
+                #{p.number} {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <Link className="btn secondary" to="/squad" onClick={close}>
+          스쿼드에서 선수 등록 <ChevronRight size={17} />
+        </Link>
+      )}
+      {player && (
+        <dl className="facts">
+          <div>
+            <dt>시즌 출석률</dt>
+            <dd>{attendance === undefined ? '미등록' : attendance + '%'}</dd>
+          </div>
+          <div>
+            <dt>누적 공격포인트</dt>
+            <dd>{stat(player, 'points') ?? '미등록'}</dd>
+          </div>
+          <div>
+            <dt>이달의 회비</dt>
+            <dd>{data.finance.payments[thisMonth()]?.[player.id] ?? '미등록'}</dd>
+          </div>
+        </dl>
+      )}
+      <p className="muted">
+        데모 로그인과 입력 기록은 이 브라우저에서만 사용합니다. 공용 기기에는 개인 정보를 입력하지
+        마세요.
+      </p>
+      <button
+        className="btn black"
+        onClick={() => {
+          if (logout()) {
+            close()
+            navigate('/')
+            toast('로그아웃했습니다.')
+          } else toast('로그아웃할 수 없습니다.')
+        }}
+      >
+        <LogOut size={17} />
+        로그아웃
+      </button>
+      <button
+        type="button"
+        className="text-sm text-gray-600 underline underline-offset-4"
+        onClick={() => {
+          if (
+            !window.confirm(
+              '이 브라우저에 저장한 선수, 경기, 장부, 팀 정보, 미디어와 게시글을 모두 삭제할까요? 삭제 후 복구할 수 없습니다. 신청서는 각 신청 화면에서 따로 삭제하세요.',
+            )
+          )
+            return
+          if (reset()) {
+            logout()
+            close()
+            navigate('/')
+            toast('이 기기의 라커룸 기록을 삭제했습니다.')
+          } else toast('저장된 데이터를 지우지 못했습니다.')
+        }}
+      >
+        이 기기의 라커룸 기록 삭제
+      </button>
+    </div>
+  )
+}
+
+function Brand() {
+  return (
+    <Link className="brand" to="/" aria-label="당금질FC 홈">
+      <img alt="DGZ" width="85" height="48" src={LOGO.color} />
+      <span>DANGGUMZIL FC</span>
+    </Link>
+  )
+}
+export function Shell({ children }: { children: ReactNode }) {
+  const { signedIn, player } = useAuth()
+  const { pathname, search } = useLocation()
+  const [pop, setPop] = useState<'login' | 'menu' | 'account' | null>(null)
+  const [after, setAfter] = useState('')
+  const navigate = useNavigate()
+  const restricted = !signedIn && protectedPaths.has(pathname.replace(/\/+$/, ''))
+  const links = signedIn ? members : baseLinks
+  const menu = signedIn ? [...members, ...baseLinks.slice(1)] : baseLinks
+  useEffect(() => {
+    setPop(null)
+    setAfter('')
+    window.scrollTo(0, 0)
+    const title = [...members, ...baseLinks].find(([to]) => to === pathname + search)?.[1]
+    document.title = (title && title !== '홈' ? title + ' · ' : '') + '당금질FC | DANGGUMZIL FC'
+  }, [pathname, search, signedIn])
+  const dismiss = () => {
+    setPop(null)
+    if (restricted) navigate('/', { replace: true })
+    setAfter('')
+  }
+  const openLogin = (to: string) => {
+    setAfter(to)
+    setPop('login')
+  }
+  const active = (to: string) => to === pathname + search
+  return (
+    <>
+      <a
+        href="#page"
+        className="sr-only focus:not-sr-only"
+        onClick={(e) => {
+          e.preventDefault()
+          document.getElementById('page')?.focus()
+        }}
+      >
+        본문 바로가기
+      </a>
+      <header className="mast">
+        <div className="wrap mast-inner">
+          <Brand />
+          <nav aria-label="주 메뉴" className="desk-nav">
+            {links.map(([to, label]) => (
+              <Link key={to} to={to} aria-current={active(to) ? 'page' : undefined}>
+                {label}
+              </Link>
+            ))}
+          </nav>
+          <div className="flex items-center gap-2 lg:gap-5">
+            <button
+              className="btn black login"
+              onClick={() => (signedIn ? setPop('account') : openLogin(''))}
+            >
+              <UserRound size={17} />
+              <span>{signedIn ? player?.name || '마이 페이지' : '선수단 로그인'}</span>
+            </button>
+            <button
+              className={'icon-btn ' + (signedIn ? '' : 'lg:hidden')}
+              aria-label="전체 메뉴"
+              onClick={() => setPop('menu')}
+            >
+              <Menu />
+            </button>
+          </div>
+        </div>
+      </header>
+      <main id="page" tabIndex={-1}>
+        {children}
+      </main>
+      <footer>
+        <div className="wrap foot">
+          <Brand />
+          <nav className="flex gap-5 items-center" aria-label="팀 안내">
+            {baseLinks.slice(1).map(([to, label]) => (
+              <Link key={to} to={to}>
+                {label}
+              </Link>
+            ))}
+          </nav>
+          <small>© DANGGUMZIL FC</small>
+        </div>
+      </footer>
+      <nav className="bottom-nav" aria-label="하단 메뉴">
+        {[...members.slice(0, 4), ['more', '더보기']].map(([to, label], i) => {
+          const Icon = bottom[i]
+          return (
+            <button
+              key={to}
+              aria-current={
+                active(to) || (i === 4 && !members.slice(0, 4).some(([url]) => active(url)))
+                  ? 'page'
+                  : undefined
+              }
+              onClick={() => {
+                if (i === 4) setPop('menu')
+                else if (!signedIn && i > 0) openLogin(to)
+                else navigate(to)
+              }}
+            >
+              <Icon size={21} strokeWidth={1.9} />
+              {label}
+            </button>
+          )
+        })}
+      </nav>
+      {(pop === 'login' || restricted) && (
+        <Modal title="선수단 로그인" close={dismiss}>
+          <Login
+            complete={() => {
+              setPop(null)
+              if (after) navigate(after)
+            }}
+          />
+        </Modal>
+      )}
+      {pop === 'account' && signedIn && (
+        <Modal title="마이 페이지" close={dismiss}>
+          <Account close={dismiss} />
+        </Modal>
+      )}
+      {pop === 'menu' && !restricted && (
+        <Modal title="전체 메뉴" close={dismiss}>
+          <nav className="more">
+            {menu.map(([to, label]) => (
+              <Link to={to} key={to} onClick={dismiss}>
+                {label}
+                <ArrowUpRight size={18} />
+              </Link>
+            ))}
+            <button onClick={() => (signedIn ? setPop('account') : openLogin(''))}>
+              {signedIn ? '마이 페이지' : '선수단 로그인'}
+              <CircleUserRound size={18} />
+            </button>
+          </nav>
+        </Modal>
+      )}
+    </>
+  )
+}
