@@ -7,6 +7,8 @@ import {
   CircleUserRound,
   Ellipsis,
   House,
+  Newspaper,
+  ChartColumn,
   LogOut,
   Menu,
   UserRound,
@@ -31,8 +33,9 @@ const members = [
   ['/squad', '스쿼드'],
   ['/club-ops', '운영'],
   ['/media', '미디어'],
+  ['/records', '기록실'],
 ]
-const bottom = [House, CalendarDays, UsersRound, Wallet, Ellipsis]
+const bottom = [House, CalendarDays, UsersRound, Wallet, Newspaper, ChartColumn, Ellipsis]
 const protectedPaths = new Set(members.slice(1).map(([to]) => to))
 
 function Login({ complete }: { complete: () => void }) {
@@ -146,7 +149,7 @@ function Account({ close }: { close: () => void }) {
         onClick={() => {
           if (
             !window.confirm(
-              '이 기기에만 저장한 회비, 장부, 팀 정보, 미디어, 라운지와 이전 버전의 기록을 삭제할까요? 서버의 선수와 경기, 신청서는 유지됩니다.',
+              '이 기기에만 저장한 회비, 장부, 팀 정보와 이전 버전의 기록을 삭제할까요? 서버의 선수, 경기, 신청서와 게시글은 유지됩니다.',
             )
           )
             return
@@ -181,6 +184,8 @@ export function Shell({ children, opening }: { children: ReactNode; opening: boo
   const navigate = useNavigate()
   const restricted =
     !team.restoring && !signedIn && protectedPaths.has(pathname.replace(/\/+$/, ''))
+  const home = pathname === '/'
+  const mobile = signedIn ? members : members.slice(0, 4)
   const links = signedIn ? members : baseLinks
   const menu = signedIn ? [...members, ...baseLinks.slice(1)] : baseLinks
   useEffect(() => {
@@ -199,7 +204,8 @@ export function Shell({ children, opening }: { children: ReactNode; opening: boo
     setAfter(to)
     setPop('login')
   }
-  const active = (to: string) => to === pathname + search
+  const active = (to: string) =>
+    to === pathname + search || (protectedPaths.has(to) && pathname === to)
   return (
     <>
       <a
@@ -212,7 +218,7 @@ export function Shell({ children, opening }: { children: ReactNode; opening: boo
       >
         본문 바로가기
       </a>
-      <header className="mast">
+      <header className={home ? 'mast on-cloth' : 'mast'}>
         <div className="wrap mast-inner">
           <Brand />
           <nav aria-label="주 메뉴" className="desk-nav">
@@ -284,19 +290,22 @@ export function Shell({ children, opening }: { children: ReactNode; opening: boo
           <small>© DANGGUMZIL FC</small>
         </div>
       </footer>
-      <nav className="bottom-nav" aria-label="하단 메뉴">
-        {[...members.slice(0, 4), ['more', '더보기']].map(([to, label], i) => {
-          const Icon = bottom[i]
+      <nav
+        className={`bottom-nav${signedIn ? ' full-nav' : ''}${home ? ' on-cloth' : ''}`}
+        aria-label="하단 메뉴"
+      >
+        {[...mobile, ['more', '더보기']].map(([to, label], i) => {
+          const Icon = to === 'more' ? Ellipsis : bottom[i]
           return (
             <button
               key={to}
               aria-current={
-                active(to) || (i === 4 && !members.slice(0, 4).some(([url]) => active(url)))
+                active(to) || (to === 'more' && !mobile.some(([url]) => active(url)))
                   ? 'page'
                   : undefined
               }
               onClick={() => {
-                if (i === 4) setPop('menu')
+                if (to === 'more') setPop('menu')
                 else if (!signedIn && i > 0) openLogin(to)
                 else navigate(to)
               }}

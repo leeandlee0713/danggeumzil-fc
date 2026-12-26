@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { apiUrl, publishableKey } from './data/connection'
-import type { Match, Player } from './data/types'
+import type { Match, Player, Entry } from './data/types'
 
 export interface Snapshot {
   players: Player[]
   matches: Match[]
+  entries: Entry[]
   revision: number
   room: string
   playerId: string | null
@@ -22,6 +23,7 @@ const issues: Record<string, string> = {
   password: '운영진 비밀번호를 확인해 주세요.',
   invalid: '입력한 항목과 날짜를 확인해 주세요.',
   linked: '다른 기기에 연결된 선수입니다. 운영진에게 연결 해제를 요청해 주세요.',
+  inuse: '연결된 경기의 대회 항목을 해제한 뒤 삭제해 주세요.',
   closed: '참석 투표가 마감되었습니다.',
   number: '등록된 등번호입니다. 다른 번호를 선택해 주세요.',
   permission: '작성자 또는 운영진만 변경할 수 있습니다.',

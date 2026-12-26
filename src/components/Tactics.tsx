@@ -8,7 +8,7 @@ import { type Lineup, type Match } from '../data/types'
 import { lineupSizes } from '../lib'
 import { Modal, Save, Tabs } from './UI'
 
-function Lines() {
+export function Lines() {
   return (
     <svg
       className="absolute inset-0 w-full h-full"

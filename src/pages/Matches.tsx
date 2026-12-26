@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   ArrowRight,
   CalendarDays,
@@ -13,8 +13,8 @@ import {
   Shirt,
   Trophy,
 } from 'lucide-react'
-import { LOGO } from '../brand'
-import { Add, Empty, Head, Modal, MonthPicker, Save, Section, Video } from '../components/UI'
+import { Calendar, Tournaments } from '../components/Calendar'
+import { Add, Empty, Head, Modal, MonthPicker, Save, Section, Tabs, Video } from '../components/UI'
 import { reason } from '../server'
 import { useClub } from '../context/ClubContext'
 import { type Match, type Vote, positions, type RecordKey } from '../data/types'
@@ -29,18 +29,21 @@ import {
   upcoming,
   videoId,
 } from '../lib'
-import { Tactics } from '../components/Tactics'
 
 function MatchEditor({
   existing,
+  initialDate,
+  tournament,
   done,
   close,
 }: {
+  initialDate?: string
+  tournament?: string
   existing?: Match
   done: (m: Match) => void
   close: () => void
 }) {
-  const { team } = useClub()
+  const { team, data } = useClub()
   const [original] = useState(existing)
   const [error, setError] = useState('')
   const [report, setReport] = useState(Boolean(existing?.result))
@@ -59,6 +62,7 @@ function MatchEditor({
       date: field('date'),
       time: field('time'),
       opponent: field('opponent'),
+      tournament: field('tournament'),
       venue: field('venue'),
       parking: field('parking'),
       kit: field('kit') as Match['kit'],
@@ -86,7 +90,7 @@ function MatchEditor({
       <form className="fields two" onSubmit={submit}>
         <label>
           경기일
-          <input name="date" type="date" required defaultValue={existing?.date} />
+          <input name="date" type="date" required defaultValue={existing?.date ?? initialDate} />
         </label>
         <label>
           시작 시간
@@ -99,6 +103,19 @@ function MatchEditor({
         <label>
           구장명
           <input name="venue" required maxLength={80} defaultValue={existing?.venue} />
+        </label>
+        <label className="full">
+          대회
+          <select name="tournament" defaultValue={existing?.tournament || tournament || ''}>
+            <option value="">일반 경기</option>
+            {data.entries
+              .filter((e) => e.kind === '대회')
+              .map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.title}
+                </option>
+              ))}
+          </select>
         </label>
         <label>
           주차 안내
@@ -309,8 +326,8 @@ function MatchCard({ match, home = false }: { match: Match; home?: boolean }) {
         )}
       </div>
       {home ? (
-        <Link className="more-line" to="/matches">
-          참석 현황과 전술판 <ArrowRight size={17} />
+        <Link className="more-line" to={'/matches?id=' + match.id}>
+          경기 상세와 참석 현황 <ArrowRight size={17} />
         </Link>
       ) : (
         <div className="balance">
@@ -363,7 +380,7 @@ function Leaders() {
   return (
     <section>
       <Section title="이달의 리더보드">
-        <Link className="text-link" to="/squad">
+        <Link className="text-link" to="/records">
           기록실 <ArrowRight size={16} />
         </Link>
       </Section>
@@ -416,122 +433,231 @@ function Connection() {
 export function Dashboard() {
   const { data } = useClub()
   const [editing, setEditing] = useState(false)
+  const [detail, showDetail] = useState(false)
   const next = upcoming(data.matches)[0]
+  const notice = data.entries.find((e) => e.category === '공지')
   return (
-    <>
-      {data.club.notice && (
-        <div className="bg-brand text-white">
-          <div className="wrap flex gap-3 items-center py-3 text-sm font-semibold">
-            <Megaphone size={17} />
-            {data.club.notice}
-          </div>
-        </div>
-      )}
-      <div className="wrap space-end">
-        <Head en="LOCKER ROOM" title="다음 경기">
-          <Link className="text-link" to="/matches">
-            전체 일정 <ArrowRight size={17} />
-          </Link>
-        </Head>
-        <Connection />
-        {next ? (
-          <MatchCard match={next} home />
-        ) : (
-          <div className="welcome">
-            <div>
-              <h2>예정된 경기가 없습니다.</h2>
-              <p>경기를 등록하면 이곳에서 참석 여부를 투표할 수 있습니다.</p>
-              <Add label="경기 등록" action={() => setEditing(true)} />
+    <div className="home-feed">
+      <section className={'cloth member-cloth' + (next ? ' has-fixture' : '')}>
+        <div className="cloth-top">
+          <div className="dashboard-panel">
+            <div className="section-head">
+              <h1>다음 경기</h1>
+              <Link className="text-link" to="/matches">
+                전체 일정 <ArrowRight size={16} />
+              </Link>
             </div>
-            <img alt="DG" src={LOGO.color} />
+            {next ? (
+              <>
+                <button type="button" className="fixture-button" onClick={() => showDetail(true)}>
+                  <b>
+                    당금질FC <i>VS</i> {next.opponent}
+                  </b>
+                  <ChevronRight size={18} />
+                  <span>
+                    {dateLabel(next.date)} · {next.time} · {next.venue}
+                  </span>
+                </button>
+                <Voting match={next} />
+              </>
+            ) : (
+              <div className="no-next">
+                <span>예정된 경기가 없습니다.</span>
+                <Add label="경기 등록" action={() => setEditing(true)} />
+              </div>
+            )}
           </div>
-        )}
-        <div className="shortcuts">
-          {[
-            ['/squad', '스쿼드'],
-            ['/club-ops', '팀 운영 및 회비'],
-            ['/media', '미디어 및 라운지'],
-          ].map(([path, label]) => (
-            <Link key={path} to={path}>
-              {label}
-              <ChevronRight size={18} />
-            </Link>
-          ))}
         </div>
-        <Leaders />
-
-        {editing && <MatchEditor close={() => setEditing(false)} done={() => setEditing(false)} />}
+        <div className="cloth-space" role="img" aria-label="붉은 원단에 수놓은 DG 엠블럼" />
+        <div className="cloth-bottom">
+          <div className="dashboard-panel">
+            {(notice || data.club.notice) && (
+              <Link to={notice ? '/media?tab=notice' : '/club-ops'} className="notice-link">
+                <Megaphone size={16} />
+                <b>공지</b>
+                <span>{notice?.title || data.club.notice}</span>
+                <ChevronRight size={15} />
+              </Link>
+            )}
+            <Leaders />
+            <Connection />
+          </div>
+        </div>
+      </section>
+      <div className="wrap shortcuts">
+        {[
+          ['/squad?tab=tactics', '전술'],
+          ['/club-ops', '팀 운영 및 회비'],
+          ['/media', '미디어 및 라운지'],
+        ].map(([path, label]) => (
+          <Link key={path} to={path}>
+            {label}
+            <ChevronRight size={18} />
+          </Link>
+        ))}
       </div>
-    </>
+      {detail && next && (
+        <Modal title="다음 경기" close={() => showDetail(false)} wide>
+          <MatchCard match={next} home />
+        </Modal>
+      )}
+      {editing && <MatchEditor close={() => setEditing(false)} done={() => setEditing(false)} />}
+    </div>
   )
 }
 
 export function Matches() {
   const { data } = useClub()
-  const next = upcoming(data.matches)[0]
-  const [month, setMonth] = useState(next?.date.slice(0, 7) ?? thisMonth())
-  const [selectedId, setSelected] = useState(next?.id)
+  const [search, update] = useSearchParams()
+  const target = data.matches.find((m) => m.id === search.get('id')) ?? upcoming(data.matches)[0]
+  const events = data.entries.filter((e) => e.kind === '대회')
+  const [tournament, setTournament] = useState('')
+  const tab = search.get('tab') === 'events' ? '대회' : '경기 일정'
+  const [month, setMonth] = useState(target?.date.slice(0, 7) ?? thisMonth())
+  const [day, setDay] = useState('')
+  const [selectedId, setSelected] = useState<string | undefined>(target?.id)
   const [editing, setEditing] = useState<'add' | 'edit' | null>(null)
   const list = data.matches
     .filter((m) => m.date.startsWith(month))
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
-  const selected = list.find((m) => m.id === selectedId) ?? list[0]
-  function done(match: Match) {
+  const dayList = day ? list.filter((m) => m.date === day) : list
+  const selected = dayList.find((m) => m.id === selectedId) ?? dayList[0]
+  function changeMonth(value: string) {
+    setMonth(value)
+    setDay('')
+    setSelected(undefined)
+  }
+  function choose(match: Match) {
     setMonth(match.date.slice(0, 7))
+    setDay('')
     setSelected(match.id)
+    setTournament('')
     setEditing(null)
+    update({ id: match.id }, { replace: true })
   }
   return (
-    <>
-      <div className="wrap space-end">
-        <Head en="MATCH CENTER" title="매치 & 전술">
-          <Add label="경기 등록" action={() => setEditing('add')} />
-        </Head>
-        <Connection />
-        <div className="flex justify-between items-center flex-wrap border-t border-ink py-3">
-          <MonthPicker value={month} set={setMonth} />
-          {selected?.canEdit && (
-            <button className="text-link" onClick={() => setEditing('edit')}>
-              <Pencil size={15} />
-              수정 및 결과 등록
+    <div className="wrap space-end">
+      <Head en="MATCH CENTER" title="매치 & 대회">
+        {tab === '경기 일정' && <Add label="경기 등록" action={() => setEditing('add')} />}
+      </Head>
+      <Tabs
+        label="매치 & 대회"
+        items={['경기 일정', '대회']}
+        current={tab}
+        change={(v) => update(v === '대회' ? { tab: 'events' } : {})}
+      />
+      {tab === '대회' ? (
+        <Tournaments
+          events={events}
+          choose={choose}
+          add={(item) => {
+            setDay(item.date)
+            setMonth(item.date.slice(0, 7))
+            setTournament(item.id)
+            setEditing('add')
+          }}
+        />
+      ) : (
+        <>
+          <div className="cal-head">
+            <MonthPicker value={month} set={changeMonth} />
+            <button className="text-link" onClick={() => changeMonth(thisMonth())}>
+              이번 달
             </button>
-          )}
-        </div>
-        {selected ? (
-          <>
-            <div className="match-list">
-              {list.map((m) => (
+          </div>
+          <Calendar
+            month={month}
+            events={events}
+            list={list}
+            day={day || selected?.date || ''}
+            pick={(d) => {
+              setDay(d)
+              setSelected(undefined)
+            }}
+          />
+          <div className="day-head">
+            <b>{day ? dateLabel(day) : '이달의 경기'}</b>
+            {day && (
+              <button className="text-link" onClick={() => setDay('')}>
+                월 전체 보기
+              </button>
+            )}
+          </div>
+          {day &&
+            events
+              .filter((e) => e.date <= day && (e.ending || e.date) >= day)
+              .map((e) => (
                 <button
-                  key={m.id}
-                  aria-pressed={m.id === selected.id}
-                  onClick={() => setSelected(m.id)}
+                  className="match-event"
+                  key={e.id}
+                  onClick={() => update({ tab: 'events', event: e.id })}
                 >
-                  <b>
-                    {m.date.slice(5).replace('-', '.')} · {m.time}
-                  </b>
-                  <strong>{m.opponent}</strong>
-                  <span>
-                    {m.result
-                      ? m.result.scored + ' : ' + m.result.conceded
-                      : options.map((v) => v + ' ' + count(m.votes, v)).join('  ·  ')}
-                  </span>
+                  <Trophy size={17} />
+                  {e.title}
+                  <ChevronRight size={15} />
                 </button>
               ))}
-            </div>
-            <MatchCard match={selected} />
-          </>
-        ) : (
-          <Empty icon={CalendarDays}>이달에 등록된 경기가 없습니다.</Empty>
-        )}
-        {editing && (
-          <MatchEditor
-            close={() => setEditing(null)}
-            existing={editing === 'edit' ? selected : undefined}
-            done={done}
-          />
-        )}
-      </div>
-      {selected && <Tactics key={selected.id} match={selected} />}
-    </>
+          {selected ? (
+            <>
+              <div className="match-list">
+                {dayList.map((m) => (
+                  <button
+                    key={m.id}
+                    aria-pressed={m.id === selected.id}
+                    onClick={() => setSelected(m.id)}
+                  >
+                    <b>
+                      {m.date.slice(5).replace('-', '.')} · {m.time}
+                    </b>
+                    <strong>{m.opponent}</strong>
+                    <span>
+                      {m.result
+                        ? m.result.scored + ' : ' + m.result.conceded
+                        : options.map((v) => v + ' ' + count(m.votes, v)).join(' · ')}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <div className="day-head">
+                <Link className="text-link" to={'/squad?tab=tactics&match=' + selected.id}>
+                  쿼터별 전술판 <ArrowRight size={15} />
+                </Link>
+                {selected.canEdit && (
+                  <button className="text-link" onClick={() => setEditing('edit')}>
+                    <Pencil size={15} />
+                    수정 및 결과 등록
+                  </button>
+                )}
+              </div>
+              {selected.tournament && (
+                <p className="mb-3 font-bold text-brand">
+                  {events.find((e) => e.id === selected.tournament)?.title}
+                </p>
+              )}
+              <MatchCard match={selected} />
+            </>
+          ) : (
+            <Empty icon={CalendarDays}>
+              {day ? '선택한 날짜에 등록된 경기가 없습니다.' : '이달에 등록된 경기가 없습니다.'}
+            </Empty>
+          )}
+          <div className="mt-7">
+            <Connection />
+          </div>
+        </>
+      )}
+      {editing && (
+        <MatchEditor
+          existing={editing === 'edit' ? selected : undefined}
+          tournament={tournament}
+          initialDate={day || undefined}
+          close={() => {
+            setTournament('')
+            setEditing(null)
+          }}
+          done={choose}
+        />
+      )}
+    </div>
   )
 }

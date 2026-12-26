@@ -59,6 +59,7 @@ export function ClubProvider({ children }: { children: ReactNode }) {
   const data = {
     ...initialData,
     ...overrides,
+    entries: team.snapshot?.entries ?? [],
     players: team.snapshot?.players ?? [],
     matches: team.snapshot?.matches ?? [],
   }

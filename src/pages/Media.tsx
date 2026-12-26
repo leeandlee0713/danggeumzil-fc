@@ -1,276 +1,191 @@
-import { useState, type FormEvent } from 'react'
-import { Images, MessageSquare, Play, Expand, Plus, Check } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import {
+  Images,
+  MessageSquare,
+  Play,
+  Expand,
+  Newspaper,
+  Pin,
+  ArrowUpRight,
+  ChevronDown,
+} from 'lucide-react'
 import { useClub } from '../context/ClubContext'
-import { useAuth } from '../context/AuthContext'
-import { categories, type MediaItem, type Post } from '../data/types'
-import { dateLabel, getText, today, uid, videoId } from '../lib'
-import { Add, Empty, Head, Modal, Save, Section, Tabs, Video } from '../components/UI'
+import { categories, type Entry, type EntryKind } from '../data/types'
+import { dateLabel } from '../lib'
+import { Add, Empty, Head, Modal, Section, Tabs, Video } from '../components/UI'
+import { EntryForm, Manage, Picture, isArchive, newest } from '../components/Entries'
 
-export function Gallery({ items, add }: { items: MediaItem[]; add?: () => void }) {
-  const [open, setOpen] = useState<MediaItem | null>(null)
+export function Gallery({
+  items,
+  tab,
+  change,
+  add,
+}: {
+  items: Entry[]
+  tab?: string
+  change?: (value: string) => void
+  add?: () => void
+}) {
+  const [id, select] = useState('')
+  const open = items.find((item) => item.id === id)
+  const news = tab === '팀 소식'
   return (
-    <section className="bg-night text-white py-10 md:py-14">
+    <section className={'archive ' + (news ? 'archive-news' : 'bg-night text-white')}>
       <div className="wrap">
         <div className="editorial-head">
-          <h2>{add ? 'MATCH ARCHIVE' : 'HIGHLIGHTS'}</h2>
-          {add && <Add label="미디어 등록" action={add} />}
+          <h2>{tab ? 'MATCH ARCHIVE' : 'CLUB FEED'}</h2>
+          {add && <Add label={news ? '기사 작성' : '미디어 등록'} action={add} />}
         </div>
+        {tab && change && (
+          <Tabs label="매치 아카이브" items={['미디어', '팀 소식']} current={tab} change={change} />
+        )}
         {!items.length ? (
-          <Empty icon={Images}>등록된 사진이나 영상이 없습니다.</Empty>
+          <Empty icon={news ? Newspaper : Images}>
+            {news ? '게시된 팀 소식이 없습니다.' : '등록된 사진이나 영상이 없습니다.'}
+          </Empty>
         ) : (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className={news ? 'story-list' : 'grid sm:grid-cols-2 lg:grid-cols-3 gap-6'}>
             {items.map((m) => (
-              <button className="media-tile" key={m.id} onClick={() => setOpen(m)}>
-                <span className="block relative aspect-video bg-zinc-900">
-                  <img
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    src={
-                      m.kind === '영상'
-                        ? 'https://i.ytimg.com/vi/' + videoId(m.url) + '/hqdefault.jpg'
-                        : m.url
-                    }
-                    alt={m.title}
-                    className="w-full h-full object-cover"
-                  />
-                  <span className="absolute bottom-0 right-0 p-3 bg-brand">
-                    {m.kind === '사진' ? <Expand size={18} /> : <Play size={18} />}
-                  </span>
-                </span>
-                <span className="block font-bold text-lg mt-3">{m.title}</span>
-                <time className="text-sm text-zinc-400">{dateLabel(m.date)}</time>
+              <button
+                className={m.kind === '기사' ? 'story-tile' : 'media-tile'}
+                key={m.id}
+                onClick={() => select(m.id)}
+              >
+                {m.kind === '기사' ? (
+                  <>
+                    {(m.hasImage || m.url) && <Picture item={m} key={m.version} />}
+                    <span className="story-info">
+                      <span className="display text-lg">CLUB NEWS</span>
+                      <strong>{m.title}</strong>
+                      {m.subtitle && <span>{m.subtitle}</span>}
+                      <small>
+                        {dateLabel(m.date)} · {m.author || '당금질FC'}
+                      </small>
+                    </span>
+                    <ArrowUpRight size={20} />
+                  </>
+                ) : (
+                  <>
+                    <span className="block relative aspect-video bg-zinc-900">
+                      <Picture item={m} key={m.version} />
+                      <span className="absolute bottom-0 right-0 p-3 bg-brand">
+                        {m.kind === '사진' ? <Expand size={18} /> : <Play size={18} />}
+                      </span>
+                    </span>
+                    <strong className="block text-lg mt-3">{m.title}</strong>
+                    <time className="text-sm text-zinc-400">{dateLabel(m.date)}</time>
+                  </>
+                )}
               </button>
             ))}
           </div>
         )}
       </div>
       {open && (
-        <Modal title={open.title} close={() => setOpen(null)} wide>
-          {open.kind === '사진' ? (
-            <img
-              src={open.url}
-              referrerPolicy="no-referrer"
-              alt={open.title}
-              className="w-full object-contain max-h-[66dvh]"
-            />
-          ) : (
-            <Video url={open.url} title={open.title} />
-          )}
-          <p className="muted mt-3">{dateLabel(open.date)}</p>
+        <Modal title={open.kind === '기사' ? '팀 소식' : open.title} close={() => select('')} wide>
+          <article className="story">
+            {open.kind === '기사' && (
+              <>
+                <p className="kicker">DANGGUMZIL FC · CLUB NEWS</p>
+                <h1>{open.title}</h1>
+                {open.subtitle && <h3>{open.subtitle}</h3>}
+              </>
+            )}
+            <p className="muted mb-4">
+              {dateLabel(open.date)} {open.author && ' · ' + open.author}{' '}
+              {tab && open.public && ' · 홈 공개'}
+            </p>
+            {open.kind === '영상' ? (
+              <Video url={open.url || ''} title={open.title} />
+            ) : (
+              (open.url || open.hasImage) && <Picture item={open} key={open.version} />
+            )}
+            {open.body && <p className="entry-prose">{open.body}</p>}
+            <Manage item={open} after={() => select('')} />
+          </article>
         </Modal>
       )}
     </section>
   )
 }
-function MediaForm({ close }: { close: () => void }) {
-  const { data, patch } = useClub()
-  const [error, setError] = useState('')
-  const [kind, setKind] = useState<MediaItem['kind']>('사진')
-  function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    const form = new FormData(e.currentTarget)
-    const url = getText(form, 'url'),
-      title = getText(form, 'title')
-    if (!title) return setError('제목을 입력해 주세요.')
-    if (kind === '영상' ? !videoId(url) : !/^https:\/\//.test(url))
-      return setError(
-        kind === '영상'
-          ? 'YouTube 영상 주소를 확인해 주세요.'
-          : 'HTTPS 이미지 주소를 입력해 주세요.',
-      )
-    const record = {
-      id: uid(),
-      kind,
-      url,
-      title,
-      date: getText(form, 'date'),
-      public: form.has('public'),
-    }
-    if (patch({ media: [record, ...data.media] })) close()
-    else setError('저장 공간을 확인해 주세요.')
-  }
-  return (
-    <Modal title="미디어 등록" close={close}>
-      <form onSubmit={submit} className="fields">
-        <Tabs
-          items={['사진', '영상']}
-          current={kind}
-          change={(v) => setKind(v as MediaItem['kind'])}
-          label="미디어 형식"
-        />
-        <label>
-          제목
-          <input name="title" required maxLength={80} />
-        </label>
-        <label>
-          날짜
-          <input type="date" name="date" max={today()} required />
-        </label>
-        <label>
-          {kind === '영상' ? 'YouTube 영상 주소' : '사진 파일 주소 (HTTPS)'}
-          <input key={kind} type="url" name="url" required />
-        </label>
-        <label className="check">
-          <input type="checkbox" name="public" />이 브라우저의 공개 홈에도 표시
-        </label>
-        <Save error={error} label="등록" />
-      </form>
-    </Modal>
-  )
-}
-function PostForm({
-  close,
-  choose,
-  initial,
-}: {
-  close: () => void
-  choose: (value: string) => void
-  initial: string
-}) {
-  const { data, patch } = useClub()
-  const { player } = useAuth()
-  const [error, setError] = useState('')
-  const [category, setCategory] = useState(initial === '전체' ? categories[0] : initial)
-  const [poll, setPoll] = useState(false)
-  const vote = poll || category === categories[2]
-  function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    const form = new FormData(e.currentTarget)
-    const body = getText(form, 'body'),
-      title = getText(form, 'title')
-    const choices = [
-      ...new Set(
-        getText(form, 'choices')
-          .split('\n')
-          .map((t) => t.trim())
-          .filter(Boolean),
-      ),
-    ]
-    if (!title || !body) return setError('제목과 내용을 입력해 주세요.')
-    if (vote && choices.length < 2) return setError('서로 다른 선택지를 두 개 이상 입력해 주세요.')
-    const post: Post = {
-      id: uid(),
-      created: today(),
-      category: category as Post['category'],
-      author: player?.name || '이 기기',
-      title,
-      body,
-      choices,
-      ballots: {},
-    }
-    if (patch({ posts: [post, ...data.posts] })) {
-      choose(category)
-      close()
-    } else setError('저장 공간을 확인해 주세요.')
-  }
-  return (
-    <Modal title="라운지 글쓰기" close={close}>
-      <form className="fields" onSubmit={submit}>
-        <label>
-          카테고리
-          <select value={category} onChange={(e) => setCategory(e.target.value)}>
-            {categories.map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          제목
-          <input name="title" required maxLength={80} />
-        </label>
-        <label>
-          내용
-          <textarea name="body" rows={4} maxLength={1500} required />
-        </label>
-        {category !== categories[2] && (
-          <label className="check">
-            <input type="checkbox" checked={poll} onChange={(e) => setPoll(e.target.checked)} />
-            투표 추가
-          </label>
-        )}
-        {vote && (
-          <label>
-            선택지 한 줄에 하나씩
-            <textarea name="choices" rows={3} maxLength={320} required />
-          </label>
-        )}
-        <Save error={error} label="글 저장" />
-      </form>
-    </Modal>
-  )
-}
+
 export function Media() {
-  const { data, patch } = useClub()
-  const { voterId } = useAuth()
-  const [filter, setFilter] = useState('전체')
-  const [pop, setPop] = useState('')
-  const posts = data.posts.filter((p) => filter === '전체' || p.category === filter)
-  function ballot(post: Post, index: number) {
-    const ballots = { ...post.ballots }
-    if (ballots[voterId] === index) delete ballots[voterId]
-    else ballots[voterId] = index
-    patch({ posts: data.posts.map((p) => (p.id === post.id ? { ...post, ballots } : p)) }, '')
-  }
+  const { data } = useClub()
+  const [params] = useSearchParams()
+  const [filter, setFilter] = useState(params.get('tab') === 'notice' ? '공지' : '전체')
+  const [tab, setTab] = useState('미디어')
+  useEffect(() => {
+    if (params.get('tab') !== 'notice') return
+    const raf = requestAnimationFrame(() => {
+      const el = document.querySelector<HTMLDetailsElement>('.board-row.pinned')
+      if (el) {
+        el.open = true
+        el.scrollIntoView({ block: 'center' })
+      }
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [params])
+  const [pop, setPop] = useState<EntryKind | null>(null)
+  const archive = [...data.entries.filter(isArchive), ...data.media]
+    .filter((e) => (tab === '팀 소식' ? e.kind === '기사' : e.kind !== '기사'))
+    .sort(newest)
+  const posts = data.entries
+    .filter((e) => e.kind === '글' && (filter === '전체' || filter === e.category))
+    .sort((a, b) => Number(b.category === '공지') - Number(a.category === '공지'))
   return (
     <>
       <div className="wrap">
-        <Head en="MEDIA & LOUNGE" title="미디어 & 라운지" />
+        <Head en="CLUB MEDIA" title="미디어 & 라운지" />
       </div>
       <Gallery
-        add={() => setPop('media')}
-        items={[...data.media].sort((a, b) => b.date.localeCompare(a.date))}
+        items={archive}
+        tab={tab}
+        change={setTab}
+        add={() => setPop(tab === '팀 소식' ? '기사' : '사진')}
       />
-      <section className="wrap space-end mt-12">
+      <section className="wrap space-end pt-10 lounge">
         <Section title="팀 라운지">
-          <button className="btn black small" onClick={() => setPop('post')}>
-            <Plus size={16} />
-            글쓰기
-          </button>
+          <Add label="글쓰기" action={() => setPop('글')} />
         </Section>
-        <Tabs
-          label="글 카테고리"
-          items={['전체', ...categories]}
-          current={filter}
-          change={setFilter}
-        />
-        {posts.length === 0 ? (
-          <Empty icon={MessageSquare}>아직 작성한 글이 없습니다.</Empty>
+        <Tabs label="게시판" items={['전체', ...categories]} current={filter} change={setFilter} />
+        {!posts.length ? (
+          <Empty icon={MessageSquare}>아직 등록된 글이 없습니다.</Empty>
         ) : (
           posts.map((post) => (
-            <article className="border-t border-line py-6" key={post.id}>
-              <p className="muted">
-                <b className="text-brand mr-3">{post.category}</b>
-                {post.author} · {post.created}
-              </p>
-              <h3 className="font-bold text-xl my-3">{post.title}</h3>
-              <p className="whitespace-pre-line">{post.body}</p>
-              {post.choices.length > 0 && (
-                <div className="mt-4 grid gap-2 max-w-lg">
-                  {post.choices.map((choice, i) => {
-                    const selected = post.ballots[voterId] === i
-                    return (
-                      <button
-                        key={i}
-                        onClick={() => ballot(post, i)}
-                        aria-pressed={selected}
-                        className={'btn justify-between ' + (selected ? 'primary' : 'secondary')}
-                      >
-                        {selected && <Check size={16} />}
-                        {choice}
-                        <span className="ml-auto shrink-0">
-                          {Object.values(post.ballots).filter((n) => n === i).length}표
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
-              )}
-            </article>
+            <details
+              key={post.id}
+              className={'board-row ' + (post.category === '공지' ? 'pinned' : '')}
+            >
+              <summary>
+                <b>
+                  {post.category === '공지' && <Pin size={14} />}
+                  {post.category}
+                </b>
+                <span>{post.title}</span>
+                <small>
+                  {post.author} · {post.date}
+                </small>
+                <ChevronDown size={17} />
+              </summary>
+              <div className="board-body">
+                <p className="entry-prose">{post.body}</p>
+                <Manage item={post} />
+              </div>
+            </details>
           ))
         )}
       </section>
-      {pop === 'media' && <MediaForm close={() => setPop('')} />}
-      {pop === 'post' && <PostForm close={() => setPop('')} initial={filter} choose={setFilter} />}
+      {pop && (
+        <EntryForm
+          kind={pop}
+          close={() => setPop(null)}
+          category={filter === '전체' ? '자유' : filter}
+          onSaved={(_, c) => {
+            if (pop === '글' && filter !== '전체') setFilter(c)
+          }}
+        />
+      )}
     </>
   )
 }

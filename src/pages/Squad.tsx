@@ -6,6 +6,8 @@ import { useAuth } from '../context/AuthContext'
 import { type Player, type Position, type RecordKey, type Stats, positions } from '../data/types'
 import { getText, stat, uid } from '../lib'
 import { Add, Empty, Head, Modal, Save, Section, Tabs } from '../components/UI'
+import { Link, useSearchParams } from 'react-router-dom'
+import { TacticalGuide } from '../components/TacticalGuide'
 import { Kit } from '../components/Kit'
 
 type Metric = RecordKey | 'points'
@@ -223,6 +225,88 @@ function Records({ players, edit }: { players: Player[]; edit: (p: Player) => vo
   )
 }
 export function Squad() {
+  const [query, update] = useSearchParams()
+  const tab = query.get('tab') === 'tactics' ? '전술' : '선수단'
+  return (
+    <>
+      <div className="wrap">
+        <Head en="SQUAD" title="스쿼드" />
+        <Tabs
+          label="스쿼드 메뉴"
+          items={['선수단', '전술']}
+          current={tab}
+          change={(v) => update(v === '전술' ? { tab: 'tactics' } : {})}
+        />
+      </div>
+      {tab === '전술' ? <TacticalGuide /> : <Roster />}
+    </>
+  )
+}
+
+export function RecordRoom() {
+  const { data } = useClub()
+  const [edit, open] = useState<Player | null>(null)
+  const [filter, set] = useState('선수 기록')
+  const reports = data.matches
+    .filter((m) => m.result)
+    .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time))
+  return (
+    <div className="wrap space-end record-room">
+      <Head en="RECORDS" title="기록실" />
+      <Tabs label="기록 구분" items={['선수 기록', '경기 기록']} current={filter} change={set} />
+      {filter === '선수 기록' ? (
+        data.players.length ? (
+          <Records players={data.players} edit={open} />
+        ) : (
+          <Empty icon={UsersRound}>
+            <Link to="/squad" className="text-link">
+              선수단에서 선수를 등록해 주세요.
+            </Link>
+          </Empty>
+        )
+      ) : reports.length ? (
+        <section className="record-results">
+          {reports.map((m) => (
+            <Link key={m.id} to={'/matches?id=' + m.id}>
+              <small>
+                {m.date} · {m.venue}
+              </small>
+              <span>
+                당금질FC{' '}
+                <b>
+                  {m.result?.scored} : {m.result?.conceded}
+                </b>{' '}
+                {m.opponent}
+              </span>
+              {m.result?.mom && <small>MOM · {m.result.mom}</small>}
+            </Link>
+          ))}
+        </section>
+      ) : (
+        <Empty icon={UsersRound}>등록된 경기 결과가 없습니다.</Empty>
+      )}
+      {edit &&
+        (edit.canEdit ? (
+          <PlayerForm existing={edit} close={() => open(null)} />
+        ) : (
+          <Modal title={edit.name + ' · 시즌 기록'} close={() => open(null)}>
+            <dl className="facts">
+              {labels.map(([key, label]) => (
+                <div key={key}>
+                  <dt>{label}</dt>
+                  <dd>
+                    {stat(edit, key) ?? '—'}
+                    {key === 'attendance' && stat(edit, key) !== undefined ? '%' : ''}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </Modal>
+        ))}
+    </div>
+  )
+}
+function Roster() {
   const {
     data: { players },
   } = useClub()
@@ -247,9 +331,9 @@ export function Squad() {
   const shown = players.filter((p) => filter === 'ALL' || p.position === filter)
   return (
     <div className="wrap space-end">
-      <Head en="SQUAD & STATS" title="스쿼드">
+      <Section title="선수단">
         <Add label="선수 등록" action={() => setEdit('new')} />
-      </Head>
+      </Section>
       <Tabs label="포지션" items={['ALL', ...positions]} current={filter} change={setFilter} />
       {shown.length === 0 ? (
         <Empty icon={UsersRound}>
@@ -284,7 +368,9 @@ export function Squad() {
           ))}
         </div>
       )}
-      {players.length > 0 && <Records players={players} edit={openPlayer} />}
+      <Link to="/records" className="text-link mt-8">
+        기록실에서 시즌 기록 보기 →
+      </Link>
       {edit && (
         <PlayerForm
           existing={edit === 'new' ? undefined : edit}

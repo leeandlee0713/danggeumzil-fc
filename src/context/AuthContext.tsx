@@ -5,7 +5,6 @@ import type { Player } from '../data/types'
 type Auth = {
   signedIn: boolean
   player?: Player
-  voterId: string
   login: (pin: string) => Promise<string>
   connect: (id: string) => Promise<string>
   logout: () => boolean
@@ -22,7 +21,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         signedIn: Boolean(snapshot),
         player,
-        voterId: player?.id ?? 'local',
         login,
         connect,
         logout,

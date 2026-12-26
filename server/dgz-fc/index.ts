@@ -44,10 +44,48 @@ function version(v: unknown) {
 function validate(op: string, payload: Record<string, unknown>) {
   const { id, choice, status, kind } = payload
   if (['unlock'].includes(op)) return { password: short(payload.password, 64) }
-  if (['sync', 'logout', 'lock', 'inbox'].includes(op)) return {}
+  if (['sync', 'logout', 'lock', 'inbox', 'highlights'].includes(op)) return {}
   if (op === 'link' && id === '') return { id }
   need(typeof id === 'string' && uuid.test(id))
   if (op === 'link' || op === 'remove' || op === 'release' || op === 'delete_match') return { id }
+  if (op === 'picture') return { id }
+  if (op === 'unpublish') return { id, ...version(payload.version) }
+  if (op === 'publish') {
+    need(typeof kind === 'string' && ['글', '기사', '사진', '영상', '대회', '전술'].includes(kind))
+    need(date(payload.date))
+    const archive = ['기사', '사진', '영상'].includes(kind)
+    const url = archive ? short(payload.url, 1024, true) : ''
+    if (url) need(/^https:\/\/[^\s]+$/i.test(url))
+    const image = kind === '기사' || kind === '사진' ? short(payload.image, 680000, true) : ''
+    if (image && image !== 'keep') {
+      need(/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(image))
+    }
+    if (kind === '사진') need(Boolean(image) !== Boolean(url))
+    if (kind === '기사') need(!image || !url)
+    if (kind === '영상')
+      need(/^https:\/\/(?:(?:www\.|m\.)?youtube(?:-nocookie)?\.com|youtu\.be)\//i.test(url))
+    if (kind === '글')
+      need(
+        typeof payload.category === 'string' && ['공지', '자유', '정보'].includes(payload.category),
+      )
+    if (kind === '대회') need(date(payload.ending) && payload.ending >= payload.date)
+    return {
+      id,
+      kind,
+      ...version(payload.version),
+      date: payload.date,
+      title: short(payload.title, 100),
+      body: short(payload.body, 8000, !['기사', '글', '전술'].includes(kind)),
+      author: short(payload.author, 30, true),
+      subtitle: short(payload.subtitle, 175, true),
+      ending: kind === '대회' ? payload.ending : '',
+      venue: kind === '대회' ? short(payload.venue, 80, true) : '',
+      category: kind === '글' ? payload.category : '',
+      public: archive && payload.public === true,
+      url,
+      image,
+    }
+  }
   if (op === 'status') {
     need(['신규', '확인', '처리 완료'].includes(String(status)))
     return { id, status }
@@ -129,7 +167,10 @@ function validate(op: string, payload: Record<string, unknown>) {
       need(new Set(assigned).size === assigned.length)
       lineups[q] = { formation: l.formation, slots: l.slots }
     }
+    const tournament = short(payload.tournament, 36, true)
+    need(!tournament || uuid.test(tournament))
     const match = {
+      tournament,
       id,
       ...version(payload.version),
       date: payload.date,
@@ -180,12 +221,12 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return send({ error: 'invalid' }, 405)
   if (
     !req.headers.get('content-type')?.startsWith('application/json') ||
-    Number(req.headers.get('content-length')) > 24576
+    Number(req.headers.get('content-length')) > 740000
   )
     return send({ error: 'invalid' }, 400)
   try {
     const text = await req.text()
-    need(text.length <= 24576)
+    need(text.length <= 740000)
     const { op, payload = {} } = JSON.parse(text)
     need(typeof op === 'string' && op.length < 20 && typeof payload === 'object' && payload)
     let token = req.headers.get('x-dgz-session') || ''
@@ -200,7 +241,8 @@ Deno.serve(async (req) => {
       clean = { pin: payload.pin, actor }
       token = crypto.randomUUID() + crypto.randomUUID()
     } else {
-      if (op !== 'apply' && token.length !== 72) return send({ error: 'session' })
+      if (!['apply', 'picture', 'highlights'].includes(op) && token.length !== 72)
+        return send({ error: 'session' })
       clean = validate(op, payload)
     }
     const ip =

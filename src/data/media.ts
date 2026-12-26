@@ -1,3 +1,3 @@
-import type { MediaItem, Post } from './types'
+import type { MediaItem, Entry } from './types'
 export const media: MediaItem[] = []
-export const posts: Post[] = []
+export const entries: Entry[] = []

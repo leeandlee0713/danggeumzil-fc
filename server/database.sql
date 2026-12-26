@@ -39,6 +39,14 @@ create table if not exists dgz_fc.applications (
   created_at timestamptz not null default now(), status text not null default '신규' check(status in ('신규','확인','처리 완료'))
 );
 create index if not exists dgz_received on dgz_fc.applications(created_at desc);
+-- Media bytes are not part of the realtime snapshot. Return individual images on demand.
+create table if not exists dgz_fc.entries (
+  id uuid primary key, author uuid not null, content jsonb not null,
+  photo text check (length(photo)<=680000), version int not null default 1,
+  created_at timestamptz not null default now(),
+  check(content->>'kind' in ('글','기사','사진','영상','대회','전술'))
+);
+alter table dgz_fc.entries enable row level security;
 alter table dgz_fc.settings enable row level security;
 alter table dgz_fc.sessions enable row level security;
 alter table dgz_fc.limits enable row level security;
@@ -70,6 +78,12 @@ declare
   today date := (now() at time zone 'Asia/Seoul')::date;
 begin
   select * into strict s from settings where singleton;
+  if op='highlights' then
+    return jsonb_build_object('entries',coalesce((select jsonb_agg(row_data) from (
+      select content||jsonb_build_object('version',version,'hasImage',photo is not null) as row_data
+      from entries where content->>'public'='true' and content->>'kind' in ('기사','사진','영상')
+      order by content->>'date' desc,created_at desc limit 3) as top_items),'[]'));
+  end if;
   if op in ('apply','login','unlock') then
     delete from limits where until_at < now();
     delete from sessions where expires <= now();
@@ -93,6 +107,11 @@ begin
     insert into sessions(fingerprint,actor,expires) values(token_hash,(payload->>'actor')::uuid,now()+interval '30 days');
   end if;
   select actor,coalesce(staff_until>now(),false) into me,staff from sessions where fingerprint=token_hash and expires>now();
+  if op='picture' then
+    select jsonb_build_object('image',photo) into result from entries
+      where id=(payload->>'id')::uuid and (me is not null or (content->>'public'='true' and content->>'kind' in ('기사','사진')));
+    return coalesce(result,'{"error":"permission"}'::jsonb);
+  end if;
   if me is null then return '{"error":"session"}';end if;
   if op='logout' then
     delete from sessions where fingerprint=token_hash;
@@ -123,11 +142,32 @@ begin
     ),'[]'::jsonb));
   end if;
 
-  if op in ('player','match','vote','link','release','delete_match') then
+  if op in ('player','match','vote','link','release','delete_match','publish','unpublish') then
     -- Serialize changes for this small club. A vote never replaces a fixture or another vote.
     select * into s from settings where singleton for update;
     item:=nullif(payload->>'id','')::uuid;
-    if op='player' then
+    if op in ('publish','unpublish') then
+      select author,version,content into creator,r,merged from entries where id=item;
+      if found then
+        if not staff and (me<>creator or merged->>'public'='true') then return '{"error":"permission"}';end if;
+        if r is distinct from (payload->>'version')::int then return '{"error":"conflict"}';end if;
+        if op='publish' and merged->>'kind'<>payload->>'kind' then return '{"error":"invalid"}';end if;
+      elsif payload ? 'version' or op='unpublish' then return '{"error":"conflict"}';
+      end if;
+      if op='unpublish' then
+        if merged->>'kind'='대회' and exists(select from matches where match_data->>'tournament'=item::text)
+        then return '{"error":"inuse"}';end if;
+        delete from entries where id=item;
+      else
+        if payload->>'public'='true' and not staff then return '{"error":"staff"}';end if;
+        if payload->>'image'='keep' and not exists(select from entries where id=item and photo is not null)
+          then return '{"error":"invalid"}';end if;
+        insert into entries as e(id,author,content,photo)
+          values(item,me,payload-'version'-'image',nullif(nullif(payload->>'image','keep'),''))
+          on conflict(id) do update set content=excluded.content,version=e.version+1,
+            photo=case when payload->>'image'='keep' then e.photo else excluded.photo end;
+      end if;
+    elsif op='player' then
       if exists(select from players where id<>item and (profile->>'number')::int=(payload->>'number')::int)
         then return '{"error":"number"}';end if;
       select version, author, owner_id into r,creator,own from players where id=item;
@@ -140,6 +180,9 @@ begin
         insert into players(id,profile,author) values(item,payload,me);
       end if;
     elsif op='match' then
+      if coalesce(payload->>'tournament','')<>'' and not exists(
+        select from entries where id=(payload->>'tournament')::uuid and content->>'kind'='대회')
+        then return '{"error":"conflict"}';end if;
       select version,author into r,creator from matches where id=item;
       if found then
         if not staff and me<>creator then return '{"error":"permission"}';end if;
@@ -198,7 +241,10 @@ begin
       select choice from votes v where v.match_id=m.id and (case when profile_id is null then v.actor=me and v.player_id is null else v.player_id=profile_id end)
     )
   ) order by m.match_data->>'date'),'[]') into result from matches m;
-  return jsonb_build_object('players',merged,'matches',result,'playerId',profile_id,'room',s.room,
+  return jsonb_build_object('entries',coalesce((select jsonb_agg(e.content || jsonb_build_object(
+    'canEdit',staff or (me=e.author and e.content->>'public'='false'),
+    'version',e.version,'hasImage',e.photo is not null) order by e.created_at desc) from entries e),'[]'),
+    'players',merged,'matches',result,'playerId',profile_id,'room',s.room,
     'staffRoom',case when staff then s.inbox_room else null end,
     'expires',(select staff_until from sessions where fingerprint=token_hash and staff),
     'revision',s.revision,'signal',topic);

@@ -28,6 +28,7 @@ export interface Match {
   id: string
   date: string
   time: string
+  tournament?: string
   opponent: string
   venue: string
   parking?: string
@@ -51,16 +52,24 @@ export interface Finance {
   transactions: Transaction[]
   payments: Record<string, Record<string, Payment>>
 }
-export const categories = ['카풀 모집', '장비 나눔', '뒤풀이 투표'] as const
-export interface Post {
+export const categories = ['공지', '자유', '정보'] as const
+export type EntryKind = '글' | '기사' | '사진' | '영상' | '대회' | '전술'
+export interface Entry {
   id: string
-  created: string
-  author: string
-  category: (typeof categories)[number]
+  kind: EntryKind
   title: string
-  body: string
-  choices: string[]
-  ballots: Record<string, number>
+  date: string
+  version?: number
+  canEdit?: boolean
+  hasImage?: boolean
+  category?: string
+  author?: string
+  subtitle?: string
+  body?: string
+  url?: string
+  public?: boolean
+  venue?: string
+  ending?: string
 }
 export interface MediaItem {
   id: string
@@ -87,5 +96,5 @@ export type Data = {
   matches: Match[]
   finance: Finance
   media: MediaItem[]
-  posts: Post[]
+  entries: Entry[]
 }

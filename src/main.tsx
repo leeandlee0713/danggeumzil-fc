@@ -12,6 +12,7 @@ import { AuthProvider } from './context/AuthContext'
 import { App } from './App'
 import './locker.css'
 import './motion.css'
+import './club.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
