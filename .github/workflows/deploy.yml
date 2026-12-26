@@ -24,7 +24,14 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - name: Build with the club backend
+        env:
+          VITE_DGZ_URL: ${{ vars.VITE_DGZ_URL }}
+          VITE_DGZ_KEY: ${{ vars.VITE_DGZ_KEY }}
+        run: |
+          test -n "$VITE_DGZ_URL"
+          [[ "$VITE_DGZ_KEY" == sb_publishable_* ]]
+          npm run build
       - uses: actions/upload-pages-artifact@v5
         with:
           path: ./dist

@@ -1,3 +1,4 @@
+import { Inbox } from '../components/Inbox'
 import { useState, type FormEvent } from 'react'
 import { Copy, Landmark, NotebookPen, Pencil, UsersRound, ChevronDown } from 'lucide-react'
 import { useClub } from '../context/ClubContext'
@@ -200,6 +201,8 @@ export function Ops() {
           <Pencil size={15} />팀 정보·회칙 편집
         </button>
       </Head>
+      <Inbox />
+      <p className="muted mb-3">회비와 장부, 팀 정보는 이 브라우저에만 저장됩니다.</p>
       <div className="account-row">
         <Landmark size={28} />
         <div className="mr-auto">

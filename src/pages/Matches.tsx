@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import { LOGO } from '../brand'
 import { Add, Empty, Head, Modal, MonthPicker, Save, Section, Video } from '../components/UI'
-import { useAuth } from '../context/AuthContext'
+import { reason } from '../server'
 import { useClub } from '../context/ClubContext'
 import { type Match, type Vote, positions, type RecordKey } from '../data/types'
 import {
@@ -40,10 +40,11 @@ function MatchEditor({
   done: (m: Match) => void
   close: () => void
 }) {
-  const { saveMatch } = useClub()
+  const { team } = useClub()
+  const [original] = useState(existing)
   const [error, setError] = useState('')
   const [report, setReport] = useState(Boolean(existing?.result))
-  function submit(e: FormEvent<HTMLFormElement>) {
+  async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const form = new FormData(e.currentTarget)
     const field = (name: string) => getText(form, name)
@@ -53,7 +54,8 @@ function MatchEditor({
     if (report && field('video') && !videoId(field('video')))
       return setError('YouTube 영상 주소를 확인해 주세요.')
     const match: Match = {
-      id: existing?.id ?? uid(),
+      id: original?.id ?? uid(),
+      version: original?.version,
       date: field('date'),
       time: field('time'),
       opponent: field('opponent'),
@@ -61,7 +63,7 @@ function MatchEditor({
       parking: field('parking'),
       kit: field('kit') as Match['kit'],
       votes: existing?.votes ?? {},
-      lineups: existing?.lineups ?? {},
+      lineups: original?.lineups ?? {},
       result: report
         ? {
             scored: Number(field('scored')),
@@ -72,8 +74,12 @@ function MatchEditor({
           }
         : undefined,
     }
-    if (saveMatch(match)) done(match)
-    else setError('저장 공간을 확인해 주세요.')
+    try {
+      await team.saveMatch(match)
+      done(match)
+    } catch (e) {
+      setError(reason(e))
+    }
   }
   return (
     <Modal title={existing ? '경기 수정 및 결과 등록' : '경기 등록'} close={close} wide>
@@ -136,7 +142,12 @@ function MatchEditor({
             </label>
             <label className="full">
               득점 및 어시스트 기록
-              <textarea rows={3} name="goals" defaultValue={existing?.result?.goals} />
+              <textarea
+                rows={3}
+                maxLength={2000}
+                name="goals"
+                defaultValue={existing?.result?.goals}
+              />
             </label>
             <label>
               경기 MOM
@@ -148,35 +159,69 @@ function MatchEditor({
             </label>
           </>
         )}
-        <Save error={error} />
+        <Save error={error} busy={team.pending} />
+        {original && team.snapshot?.staffRoom && (
+          <button
+            type="button"
+            className="full text-sm text-brand"
+            disabled={team.pending}
+            onClick={async () => {
+              if (!confirm('이 경기와 참석 투표, 라인업을 삭제할까요?')) return
+              try {
+                await team.write('delete_match', { id: original.id }, '경기를 삭제했습니다.')
+                close()
+              } catch (e) {
+                setError(reason(e))
+              }
+            }}
+          >
+            경기 삭제
+          </button>
+        )}
       </form>
     </Modal>
   )
 }
 
 function Voting({ match }: { match: Match }) {
-  const { voterId } = useAuth()
-  const { saveMatch } = useClub()
-  const selected = match.votes[voterId]
-  function vote(v: Vote) {
-    saveMatch({ ...match, votes: { ...match.votes, [voterId]: v } }, '참석 투표를 저장했습니다.')
+  const { team, toast } = useClub()
+  const [pending, setPending] = useState<Vote | null>(null)
+  const selected = pending ?? match.myVote
+  async function vote(v: Vote) {
+    if (pending || v === selected) return
+    setPending(v)
+    try {
+      await team.vote(match.id, v)
+    } catch (error) {
+      toast(reason(error))
+    } finally {
+      setPending(null)
+    }
   }
   return (
     <div>
       <div className="flex justify-between items-center mb-3">
         <h3 className="font-bold">참석 투표</h3>
         <small aria-live="polite" className="font-semibold text-brand">
-          {selected ? '내 응답 · ' + selected : '미응답'}
+          {pending ? '저장 중…' : selected ? '내 응답 · ' + selected : '미응답'}
         </small>
       </div>
       <div className="votes">
         {options.map((v) => (
-          <button key={v} aria-pressed={v === selected} onClick={() => vote(v)}>
+          <button
+            key={v}
+            aria-pressed={v === selected}
+            disabled={team.pending}
+            onClick={() => void vote(v)}
+          >
             <span>
               {v === selected && <Check size={15} />}
               {v}
             </span>
-            <b>{count(match.votes, v)}</b>
+            <b>
+              {count(match.votes, v) +
+                (pending ? Number(v === pending) - Number(v === match.myVote) : 0)}
+            </b>
           </button>
         ))}
       </div>
@@ -358,6 +403,16 @@ function Leaders() {
   )
 }
 
+function Connection() {
+  const { team } = useClub()
+  return (
+    <p className="sync-line" data-live={team.online && !team.failure}>
+      <i />
+      {team.failure ? '연결 확인 필요' : team.online ? '실시간 연결됨' : '동기화 중'}
+      <span>경기 기록 · 참석 투표</span>
+    </p>
+  )
+}
 export function Dashboard() {
   const { data } = useClub()
   const [editing, setEditing] = useState(false)
@@ -378,6 +433,7 @@ export function Dashboard() {
             전체 일정 <ArrowRight size={17} />
           </Link>
         </Head>
+        <Connection />
         {next ? (
           <MatchCard match={next} home />
         ) : (
@@ -403,7 +459,7 @@ export function Dashboard() {
           ))}
         </div>
         <Leaders />
-        <p className="muted mt-7">데모 라커룸 · 기록은 현재 브라우저에만 저장됩니다.</p>
+
         {editing && <MatchEditor close={() => setEditing(false)} done={() => setEditing(false)} />}
       </div>
     </>
@@ -431,9 +487,10 @@ export function Matches() {
         <Head en="MATCH CENTER" title="매치 & 전술">
           <Add label="경기 등록" action={() => setEditing('add')} />
         </Head>
+        <Connection />
         <div className="flex justify-between items-center flex-wrap border-t border-ink py-3">
           <MonthPicker value={month} set={setMonth} />
-          {selected && (
+          {selected?.canEdit && (
             <button className="text-link" onClick={() => setEditing('edit')}>
               <Pencil size={15} />
               수정 및 결과 등록

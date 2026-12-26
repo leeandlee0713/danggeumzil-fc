@@ -1,3 +1,4 @@
+import { reason } from '../server'
 import { useState, type FormEvent } from 'react'
 import { ArrowRight, Pencil } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -36,12 +37,13 @@ function EditLineup({
   quarter: number
   close: () => void
 }) {
-  const { data, saveMatch } = useClub()
+  const { data, team } = useClub()
+  const [original] = useState(match)
   const existing = match.lineups[quarter]
   const [formation, setFormation] = useState(existing?.formation ?? '')
   const [error, setError] = useState('')
   const layout: Lineup = { formation, slots: [] }
-  function save(e: FormEvent<HTMLFormElement>) {
+  async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const form = new FormData(e.currentTarget)
     const slots = form.getAll('slot').map(String)
@@ -49,9 +51,15 @@ function EditLineup({
     if (!players.length) return setError('선수를 한 명 이상 선택해 주세요.')
     if (new Set(players).size !== players.length)
       return setError('한 선수가 두 자리에 있습니다. 배치를 확인해 주세요.')
-    if (saveMatch({ ...match, lineups: { ...match.lineups, [quarter]: { formation, slots } } }))
+    try {
+      await team.saveMatch({
+        ...original,
+        lineups: { ...original.lineups, [quarter]: { formation, slots } },
+      })
       close()
-    else setError('저장 공간을 확인해 주세요.')
+    } catch (e) {
+      setError(reason(e))
+    }
   }
   let index = 0
   return (
@@ -103,7 +111,7 @@ function EditLineup({
               ))}
             </div>
           )}
-          <Save error={error} />
+          <Save error={error} busy={team.pending} />
         </form>
       )}
     </Modal>
@@ -122,10 +130,12 @@ export function Tactics({ match }: { match: Match }) {
       <div className="wrap">
         <div className="editorial-head">
           <h2>LINEUP</h2>
-          <button className="btn primary small" onClick={() => setEdit(true)}>
-            <Pencil size={15} />
-            라인업 편집
-          </button>
+          {match.canEdit && (
+            <button className="btn primary small" onClick={() => setEdit(true)}>
+              <Pencil size={15} />
+              라인업 편집
+            </button>
+          )}
         </div>
         <div className="flex flex-wrap gap-5 items-center justify-between mb-6">
           <Tabs

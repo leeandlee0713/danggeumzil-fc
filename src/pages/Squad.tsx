@@ -1,3 +1,4 @@
+import { reason } from '../server'
 import { useState, type FormEvent } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, Pencil, UsersRound } from 'lucide-react'
 import { useClub } from '../context/ClubContext'
@@ -18,11 +19,11 @@ const labels: [Metric, string][] = [
 ]
 
 function PlayerForm({ existing, close }: { existing?: Player; close: () => void }) {
-  const { data, savePlayer } = useClub()
+  const { data, team } = useClub()
   const { player, connect } = useAuth()
   const [error, setError] = useState('')
   const [position, setPosition] = useState<Position | ''>(existing?.position ?? '')
-  function submit(e: FormEvent<HTMLFormElement>) {
+  async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const form = new FormData(e.currentTarget)
     const field = (name: string) => getText(form, name)
@@ -34,9 +35,10 @@ function PlayerForm({ existing, close }: { existing?: Player; close: () => void 
     for (const [key] of labels)
       if (key !== 'points' && field(key) !== '') stats[key] = Number(field(key))
     const id = existing?.id ?? uid()
-    if (
-      !savePlayer({
+    try {
+      await team.savePlayer({
         id,
+        version: existing?.version,
         name: field('name'),
         number,
         position,
@@ -46,13 +48,15 @@ function PlayerForm({ existing, close }: { existing?: Player; close: () => void 
         bio: field('bio'),
         stats,
       })
-    ) {
-      setError('저장 공간을 확인해 주세요.')
-      return
+      const issue = form.has('own') ? await connect(id) : player?.id === id ? await connect('') : ''
+      if (issue) {
+        setError(issue)
+        return
+      }
+      close()
+    } catch (e) {
+      setError(reason(e))
     }
-    if (form.has('own')) connect(id)
-    else if (player?.id === id) connect('')
-    close()
   }
   return (
     <Modal title={existing ? '프로필 및 기록 수정' : '선수 등록'} close={close} wide>
@@ -117,6 +121,7 @@ function PlayerForm({ existing, close }: { existing?: Player; close: () => void 
           <input
             type="checkbox"
             name="own"
+            disabled={existing?.linked && player?.id !== existing.id}
             defaultChecked={!!player && player.id === existing?.id}
           />
           내 선수 프로필로 연결
@@ -147,7 +152,7 @@ function PlayerForm({ existing, close }: { existing?: Player; close: () => void 
             )}
           </div>
         </details>
-        <Save error={error} />
+        <Save error={error} busy={team.pending} />
       </form>
     </Modal>
   )
@@ -221,9 +226,24 @@ export function Squad() {
   const {
     data: { players },
   } = useClub()
-  const { player } = useAuth()
+  const { player, connect } = useAuth()
+  const { toast } = useClub()
   const [filter, setFilter] = useState('ALL')
   const [edit, setEdit] = useState<Player | 'new' | null>(null)
+  function openPlayer(p: Player) {
+    if (p.canEdit) {
+      setEdit(p)
+      return
+    }
+    if (p.linked) {
+      toast('이 프로필은 선수 본인과 운영진이 수정할 수 있습니다.')
+      return
+    }
+    if (confirm(p.name + ' 선수를 내 프로필로 연결할까요?'))
+      void connect(p.id).then((issue) => {
+        if (issue) toast(issue)
+      })
+  }
   const shown = players.filter((p) => filter === 'ALL' || p.position === filter)
   return (
     <div className="wrap space-end">
@@ -241,7 +261,7 @@ export function Squad() {
             <button
               key={p.id}
               className="player"
-              onClick={() => setEdit(p)}
+              onClick={() => openPlayer(p)}
               aria-label={p.name + ' 프로필 및 기록 수정'}
             >
               <div className="player-art">
@@ -254,7 +274,7 @@ export function Squad() {
                   {p.name}
                   {player?.id === p.id && ' (나)'}
                 </b>
-                <Pencil size={14} />
+                {p.canEdit && <Pencil size={14} />}
               </div>
               <p className="text-sm font-semibold my-1">
                 {[p.position, p.secondary, p.foot, p.nickname].filter(Boolean).join(' · ')}
@@ -264,7 +284,7 @@ export function Squad() {
           ))}
         </div>
       )}
-      {players.length > 0 && <Records players={players} edit={setEdit} />}
+      {players.length > 0 && <Records players={players} edit={openPlayer} />}
       {edit && (
         <PlayerForm
           existing={edit === 'new' ? undefined : edit}

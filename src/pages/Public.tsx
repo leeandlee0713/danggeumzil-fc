@@ -6,7 +6,6 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Copy,
   Maximize2,
   Plus,
 } from 'lucide-react'
@@ -14,7 +13,8 @@ import { asset, LOGO } from '../brand'
 import { Kit } from '../components/Kit'
 import { Head, Modal, Save } from '../components/UI'
 import { useClub } from '../context/ClubContext'
-import { copyText, getText, today } from '../lib'
+import { getText, today, uid } from '../lib'
+import { request, reason } from '../server'
 import { Gallery } from './Media'
 
 function Identity({ about = false }: { about?: boolean }) {
@@ -234,94 +234,107 @@ export function Contact() {
   )
 }
 function RequestForm({ join }: { join: boolean }) {
-  const { toast } = useClub()
   const [error, setError] = useState('')
-  const [saved, setSaved] = useState('')
-  const title = join ? '입단 문의' : '친선전 신청'
-  const key = 'dgz-fc:v1:request:' + title
-  const [hasCopy, setHasCopy] = useState(() => {
+  const [saved, setSaved] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [id, setId] = useState(uid)
+  const title = join ? '입단 신청' : '친선전 신청'
+  const oldKey = 'dgz-fc:v1:request:' + (join ? '입단 문의' : '친선전 신청')
+  const [old, setOld] = useState(() => {
     try {
-      return Boolean(localStorage.getItem(key))
+      return Boolean(localStorage.getItem(oldKey))
     } catch {
       return false
     }
   })
-  function serialize(fields: Record<string, string>) {
-    return [
-      '[당금질FC ' + title + ']',
-      ...Object.entries(fields).map(([k, v]) => k + '  ' + v),
-    ].join('\n')
-  }
-  function readSaved() {
+  const formRef = useRef<HTMLFormElement>(null)
+  function recall() {
     try {
-      const copy = localStorage.getItem(key)
-      if (copy) setSaved(serialize(JSON.parse(copy)))
-      else setHasCopy(false)
+      const fields = JSON.parse(localStorage.getItem(oldKey) || '{}')
+      for (const [name, value] of Object.entries(fields)) {
+        const input = formRef.current?.elements.namedItem(name)
+        if (input && 'value' in input) input.value = String(value)
+      }
     } catch {
-      setError('저장한 신청서를 불러오지 못했습니다.')
+      setError('이전 신청서를 읽지 못했습니다.')
     }
   }
   function discard() {
-    try {
-      localStorage.removeItem(key)
-      setHasCopy(false)
-      setSaved('')
-      setError('')
-    } catch {
-      toast('신청서를 삭제하지 못했습니다.')
-    }
+    localStorage.removeItem(oldKey)
+    setOld(false)
   }
-  function submit(e: FormEvent<HTMLFormElement>) {
+  async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (busy) return
     const form = new FormData(e.currentTarget)
+    const website = getText(form, 'website')
+    const consent = form.has('consent')
+    form.delete('website')
+    form.delete('consent')
     const fields = Object.fromEntries([...form].map(([k, v]) => [k, String(v).trim()]))
-    if (Object.values(fields).some((value) => !value)) return setError('빈칸을 채워 주세요.')
+    if (!consent || Object.values(fields).some((v) => !v))
+      return setError('필수 항목을 확인해 주세요.')
     if (!/^01[016789][0-9]{7,8}$/.test(getText(form, '연락처').replace(/[- ]/g, '')))
       return setError('휴대전화 번호를 확인해 주세요.')
-    const message = serialize(fields)
-    // 실제 접수 시 여기서 인증된 서버 API에 전송하고, 성공 응답을 받은 뒤 접수 완료를 표시합니다.
+    setBusy(true)
+    setError('')
     try {
-      localStorage.setItem(key, JSON.stringify(fields))
-      setHasCopy(true)
-      setSaved(message)
-    } catch {
-      setError('브라우저에 저장하지 못했습니다. 사이트 데이터 설정을 확인해 주세요.')
+      const reply = await request<{ ok: boolean }>('apply', {
+        id,
+        kind: join ? 'join' : 'friendly',
+        fields,
+        consent,
+        website,
+      })
+      if (!reply.ok) throw new Error()
+      setSaved(true)
+      window.scrollTo(0, 0)
+    } catch (e) {
+      setError(reason(e))
+    } finally {
+      setBusy(false)
     }
   }
   if (saved)
     return (
-      <div className="py-8 fields">
+      <div className="py-10 fields" role="status">
         <Check size={36} className="text-brand" />
-        <h2 className="text-2xl font-bold">신청서를 이 기기에 저장했습니다.</h2>
-        <p>운영진에게 전송되지 않았습니다. 내용을 복사해 직접 전달해 주세요.</p>
-        <pre className="bg-mist p-5 whitespace-pre-wrap font-sans break-all text-sm leading-7">
-          {saved}
-        </pre>
+        <h2 className="text-2xl font-bold">{title}이 접수됐어요.</h2>
+        <p>당금질FC 운영진이 신청서와 연락처를 확인할 수 있습니다.</p>
+        <Link className="btn primary" to="/">
+          홈으로
+        </Link>
         <button
-          className="btn primary"
-          onClick={async () =>
-            toast(
-              (await copyText(saved))
-                ? '신청 내용을 복사했습니다.'
-                : '화면의 내용을 선택해 복사해 주세요.',
-            )
-          }
+          className="btn secondary"
+          onClick={() => {
+            setId(uid())
+            setSaved(false)
+          }}
         >
-          <Copy size={18} />
-          신청 내용 복사
-        </button>
-        <button className="btn secondary" onClick={discard}>
-          저장본 삭제 후 새로 작성
+          새 신청서 작성
         </button>
       </div>
     )
   return (
-    <form className="fields two mt-7" onSubmit={submit}>
-      {hasCopy && (
-        <button type="button" className="btn secondary full" onClick={readSaved}>
-          이 기기에 저장한 신청서 보기
-        </button>
+    <form ref={formRef} className="fields two mt-7" onSubmit={submit}>
+      {old && (
+        <div className="full flex flex-wrap gap-3">
+          <button className="btn secondary small" type="button" onClick={recall}>
+            이전 기기 저장본 불러오기
+          </button>
+          <button type="button" className="text-link" onClick={discard}>
+            기기 저장본 삭제
+          </button>
+        </div>
       )}
+      <input
+        type="text"
+        name="website"
+        tabIndex={-1}
+        className="hidden"
+        aria-hidden="true"
+        autoComplete="off"
+      />
       {!join && (
         <label className="full">
           팀명
@@ -375,10 +388,18 @@ function RequestForm({ join }: { join: boolean }) {
         {join ? '자기소개와 문의 내용' : '희망 구장과 경기 방식'}
         <textarea name="내용" maxLength={1200} rows={5} required />
       </label>
-      <p className="full muted">
-        이 브라우저에만 최신 신청서 한 건을 저장합니다. 운영진에게 자동으로 전달되지 않습니다.
-      </p>
-      <Save label="신청서 저장" error={error} />
+      <div className="full privacy-note">
+        <p className="muted">
+          당금질FC 운영진이 신청 확인과 연락을 위해 이름, 휴대전화 번호와 신청 내용을 수집합니다.
+          신청서는 접수 후 30일 동안 운영진만 열람할 수 있습니다. 동의를 거부하면 신청서를 보낼 수
+          없습니다.
+        </p>
+        <label className="check mt-3">
+          <input type="checkbox" name="consent" required />
+          개인정보 수집 및 이용에 동의합니다 (필수)
+        </label>
+      </div>
+      <Save label={title + '서 보내기'} error={error} busy={busy} />
     </form>
   )
 }

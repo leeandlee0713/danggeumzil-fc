@@ -38,10 +38,14 @@ const protectedPaths = new Set(members.slice(1).map(([to]) => to))
 function Login({ complete }: { complete: () => void }) {
   const { login } = useAuth()
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const form = new FormData(e.currentTarget)
+    if (busy) return
+    setBusy(true)
     const issue = await login(getText(form, 'pin'))
+    setBusy(false)
     if (issue) setError(issue)
     else complete()
   }
@@ -62,15 +66,16 @@ function Login({ complete }: { complete: () => void }) {
           autoFocus
         />
       </label>
-      <Save label="로그인" error={error} />
-      <p className="muted text-center">데모 모드 · 이 브라우저에 로그인 상태가 유지됩니다.</p>
+      <Save label="로그인" error={error} busy={busy} />
+      <p className="muted text-center">공용 기기에서는 이용 후 로그아웃해 주세요.</p>
     </form>
   )
 }
 
 function Account({ close }: { close: () => void }) {
   const { player, connect, logout } = useAuth()
-  const { data, toast, reset } = useClub()
+  const { data, toast, reset, team } = useClub()
+  const [issue, setIssue] = useState('')
   const navigate = useNavigate()
   const attendance = player?.stats.attendance
   return (
@@ -78,11 +83,16 @@ function Account({ close }: { close: () => void }) {
       {data.players.length > 0 ? (
         <label>
           내 선수 프로필
-          <select value={player?.id ?? ''} onChange={(e) => connect(e.target.value)}>
+          <select
+            value={player?.id ?? ''}
+            disabled={team.pending}
+            onChange={async (e) => setIssue(await connect(e.target.value))}
+          >
             <option value="">선수를 선택하세요</option>
             {data.players.map((p) => (
-              <option key={p.id} value={p.id}>
+              <option key={p.id} value={p.id} disabled={p.linked && p.id !== player?.id}>
                 #{p.number} {p.name}
+                {p.linked && p.id !== player?.id ? ' · 다른 기기 연결 중' : ''}
               </option>
             ))}
           </select>
@@ -108,9 +118,14 @@ function Account({ close }: { close: () => void }) {
           </div>
         </dl>
       )}
+      {issue && (
+        <p role="alert" className="error">
+          {issue}
+        </p>
+      )}
       <p className="muted">
-        데모 로그인과 입력 기록은 이 브라우저에서만 사용합니다. 공용 기기에는 개인 정보를 입력하지
-        마세요.
+        경기와 스쿼드, 참석 투표는 팀원과 공유합니다. 선수 프로필은 기기 한 대에 연결할 수 있습니다.
+        기기를 바꿀 때는 먼저 연결을 해제해 주세요.
       </p>
       <button
         className="btn black"
@@ -131,7 +146,7 @@ function Account({ close }: { close: () => void }) {
         onClick={() => {
           if (
             !window.confirm(
-              '이 브라우저에 저장한 선수, 경기, 장부, 팀 정보, 미디어와 게시글을 모두 삭제할까요? 삭제 후 복구할 수 없습니다. 신청서는 각 신청 화면에서 따로 삭제하세요.',
+              '이 기기에만 저장한 회비, 장부, 팀 정보, 미디어, 라운지와 이전 버전의 기록을 삭제할까요? 서버의 선수와 경기, 신청서는 유지됩니다.',
             )
           )
             return
@@ -159,11 +174,13 @@ function Brand() {
 }
 export function Shell({ children, opening }: { children: ReactNode; opening: boolean }) {
   const { signedIn, player } = useAuth()
+  const { team } = useClub()
   const { pathname, search } = useLocation()
   const [pop, setPop] = useState<'login' | 'menu' | 'account' | null>(null)
   const [after, setAfter] = useState('')
   const navigate = useNavigate()
-  const restricted = !signedIn && protectedPaths.has(pathname.replace(/\/+$/, ''))
+  const restricted =
+    !team.restoring && !signedIn && protectedPaths.has(pathname.replace(/\/+$/, ''))
   const links = signedIn ? members : baseLinks
   const menu = signedIn ? [...members, ...baseLinks.slice(1)] : baseLinks
   useEffect(() => {
@@ -224,7 +241,35 @@ export function Shell({ children, opening }: { children: ReactNode; opening: boo
         </div>
       </header>
       <main id="page" tabIndex={-1}>
-        {children}
+        {team.restoring ? (
+          <div className="wrap py-16">
+            <p role="status">{team.failure || '라커룸에 연결하고 있습니다.'}</p>
+            {team.failure && (
+              <div className="mt-5 flex gap-3">
+                <button className="btn primary" onClick={() => void team.refresh()}>
+                  다시 시도
+                </button>
+                <button className="btn secondary" onClick={team.logout}>
+                  로그아웃
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <>
+            {signedIn && team.failure && (
+              <div className="bg-rose-50">
+                <div className="wrap flex justify-between items-center gap-2 py-3 text-sm text-brand">
+                  <span>{team.failure}</span>
+                  <button className="shrink-0 font-bold" onClick={() => void team.refresh()}>
+                    다시 시도
+                  </button>
+                </div>
+              </div>
+            )}
+            {children}
+          </>
+        )}
       </main>
       <footer>
         <div className="wrap foot">

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, useRef, type ReactNode } from 'react'
 import { initialData } from '../data'
-import type { Data, Match, Player } from '../data/types'
+import type { Data } from '../data/types'
+import { useTeam } from './useTeam'
 
 const prefix = 'dgz-fc:v1:'
 export function useStored<T>(key: string, fallback: T) {
@@ -46,8 +47,7 @@ export function useStored<T>(key: string, fallback: T) {
 type State = {
   data: Data
   patch: (change: Partial<Data>, message?: string) => boolean
-  saveMatch: (match: Match, message?: string) => boolean
-  savePlayer: (player: Player) => boolean
+  team: ReturnType<typeof useTeam>
   reset: () => boolean
   toast: (message: string) => void
 }
@@ -55,7 +55,13 @@ const ClubContext = createContext<State | null>(null)
 
 export function ClubProvider({ children }: { children: ReactNode }) {
   const [overrides, save] = useStored<Partial<Data>>('club', {})
-  const data = { ...initialData, ...overrides }
+  const team = useTeam(toast)
+  const data = {
+    ...initialData,
+    ...overrides,
+    players: team.snapshot?.players ?? [],
+    matches: team.snapshot?.matches ?? [],
+  }
   const [message, setMessage] = useState('')
   const timer = useRef<number>()
   function toast(text: string) {
@@ -71,20 +77,8 @@ export function ClubProvider({ children }: { children: ReactNode }) {
     if (message) toast(message)
     return true
   }
-  function saveMatch(match: Match, message?: string) {
-    return patch({ matches: [...data.matches.filter((m) => m.id !== match.id), match] }, message)
-  }
-  function savePlayer(player: Player) {
-    return patch({
-      players: [...data.players.filter((p) => p.id !== player.id), player].sort(
-        (a, b) => a.number - b.number,
-      ),
-    })
-  }
   return (
-    <ClubContext.Provider
-      value={{ data, patch, savePlayer, saveMatch, toast, reset: () => save({}) }}
-    >
+    <ClubContext.Provider value={{ data, patch, team, toast, reset: () => save({}) }}>
       {children}
       <div role="status" aria-live="polite" className={'toast' + (message ? ' shown' : '')}>
         {message}

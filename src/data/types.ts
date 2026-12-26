@@ -4,6 +4,9 @@ export type RecordKey = 'attendance' | 'goals' | 'assists' | 'clean' | 'mom'
 export type Stats = Partial<Record<RecordKey, number>>
 
 export interface Player {
+  version?: number
+  canEdit?: boolean
+  linked?: boolean
   id: string
   name: string
   number: number
@@ -19,6 +22,9 @@ export type Vote = '참석' | '불참' | '미정'
 export type Votes = Record<string, Vote>
 export type Lineup = { formation: string; slots: string[] }
 export interface Match {
+  version?: number
+  canEdit?: boolean
+  myVote?: Vote | null
   id: string
   date: string
   time: string
