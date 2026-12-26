@@ -31,7 +31,7 @@
   background: url('/assets/brush.svg') center / 95% 115% no-repeat;
   opacity: 0.14;
   mix-blend-mode: screen;
-  animation: sweep-in 4.6s var(--settle) both;
+  animation: sweep-in 3.2s var(--settle) both;
 }
 .intro-mark {
   position: absolute;

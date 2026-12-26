@@ -59,7 +59,7 @@ export function Opening({ done }: { done: () => void }) {
         className="intro-mark"
         viewBox="0 0 216 144"
         role="img"
-        aria-label="DANGSU FC GEUMGOK · DG"
+        aria-label="DANGSU GEUMGOK · DG"
         fillRule="evenodd"
       >
         <g className="intro-frame" opacity="0">

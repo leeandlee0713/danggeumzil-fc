@@ -11,7 +11,7 @@ const opacity = (node: SVGElement | HTMLElement, value: number) => {
   node.style.opacity = String(value)
 }
 
-export const words = ['DANGSU', 'GEUMGOK', 'FC'] as const
+export const words = ['DANGSU', 'GEUMGOK'] as const
 
 // All lettering stays inside a single SVG scene. The leading paths never fade
 // out or get replaced. Their final coordinates are those of the coloured badge.
@@ -23,60 +23,63 @@ function line(group: SVGGElement, row: number) {
     path: nodes[i],
   }))
   const width = letters.reduce((total, glyph) => total + glyph.width, 0)
-  const fc = row === 2
   const upper = row === 0
   const side = upper ? -1 : 1
   const anchor = upper ? 63.5 : 152.5
-  const start = [60, 710, 1390][row]
+  const start = upper ? 30 : 330
+  // Grow away from the shared seam, keeping the lines close through each accent.
+  const pulse = (ms: number, i: number) => {
+    const t = ms - (upper ? i : letters.length - i - 1) * 32
+    return smooth(t, 1120, 1300) - smooth(t, 1300, 1490)
+  }
   let finished = false
   return (ms: number, travel: number) => {
-    if (finished) return
-    const enter = out((ms - start) / (fc ? 630 : 990))
-    const cut = smooth(ms, 1870 + 45 * row, 2370 + 45 * row)
-    const vanish = fc ? smooth(ms, 2530, 2900) : 0
-    opacity(group, smooth(ms, start, start + 270) * (1 - vanish))
-    if (ms < start || vanish === 1) {
-      if (vanish === 1) finished = true
-      return
-    }
-    const spacing = mix(6, 11, cut)
-    const size = fc ? 0.405 * (0.48 + 0.52 * enter) * (1 - 0.75 * vanish) : 0.65
-    const initialX = 108 - ((width + spacing * (letters.length - 1)) * size) / 2
-    const join = fc ? 0 : smooth(ms, 2720, 3690)
-    const scale = mix(size, 1, join)
+    if (finished || ms < start) return
+    const enter = out((ms - start) / 700)
+    opacity(group, smooth(ms, start, start + 180))
+
+    const cut = smooth(ms, 1230 + 40 * row, 1610 + 40 * row)
+    const spacing = mix(6, 10, cut)
+    const span = mix(304, 330, cut)
+    const height = mix(0.71, 0.74, cut)
+    // Include the D's left spur so the outside edges of the two lines align.
+    const spur = upper ? 4 * cut : 0
+    const widthScale = span / (width + spacing * (letters.length - 1) + spur)
+    const initialX = 108 - span / 2 + widthScale * (30 + spur)
+    const slide = side * (1 - enter) * travel
+
+    // The lower G travels farther. Separate the initials horizontally first.
+    const shift = smooth(ms, upper ? 1680 : 1670, upper ? 2030 : 1990)
+    const join = smooth(ms, 1980, 2290)
+    const scaleX = mix(widthScale, 1, join)
+    const scaleY = mix(height, 1, join)
     const centerX = mix(30, anchor, join)
     const centerY = mix(50, 67, join)
-    // The lower G travels farther. Let it clear the D before both rows converge.
-    const x = mix(
-      initialX + size * 30,
-      anchor,
-      fc ? 0 : smooth(ms, upper ? 2600 : 2570, upper ? 3510 : 3400),
-    )
-    const y = fc ? 72 : mix(72 + side * 76, 67, smooth(ms, upper ? 2770 : 2900, 3690))
-    const slide = fc ? 0 : side * (1 - enter) * travel
+    const x = mix(initialX, anchor, shift) + slide
+    const y = mix(72 + side * (height * 50 + 2), 67, smooth(ms, 1870, 2290))
     group.setAttribute(
       'transform',
-      `translate(${x + slide - centerX * scale} ${y - centerY * scale}) scale(${scale})`,
+      `translate(${x - centerX * scaleX} ${y - centerY * scaleY}) scale(${scaleX} ${scaleY})`,
     )
 
-    const head = letters[0]
-    head.path.setAttribute('d', join && head.join ? head.join(join) : head.cut(cut))
-
-    // Fold the last letter first and close each gap in proportion to its width.
-    let cursor = mix(head.width, anchor + 40.5, join)
-    for (let i = 1; i < letters.length; i++) {
+    // Fold back toward the initials, outermost letters first.
+    let cursor = 0
+    for (let i = 0; i < letters.length; i++) {
       const glyph = letters[i]
-      const delay = (letters.length - i - 1) * 33 + row * 18
-      const collapse = fc ? 0 : smooth(ms, 2550 + delay, 3080 + delay)
+      const delay = (letters.length - i - 1) * 16
+      const collapse = i === 0 ? 0 : smooth(ms, 1650 + delay, 1900 + delay)
       const remaining = 1 - collapse
-      opacity(glyph.path, 1 - smooth(collapse, 0.52, 1))
-      if (!remaining) continue
-      const height = 1 - 0.88 * collapse
-      cursor += spacing * remaining
-      glyph.path.setAttribute('d', glyph.cut(cut))
+      if (i > 0) {
+        opacity(glyph.path, 1 - smooth(collapse, 0.52, 1))
+        if (!remaining) continue
+        cursor += spacing * remaining
+      }
+      const lift = pulse(ms, i) * 0.32
+      const rise = 44 * collapse - (upper ? 100 * lift : 0)
+      glyph.path.setAttribute('d', join && glyph.join ? glyph.join(join) : glyph.cut(cut))
       glyph.path.setAttribute(
         'transform',
-        `translate(${cursor} ${centerY - height * 50}) scale(${remaining} ${height})`,
+        `translate(${cursor} ${rise}) scale(${remaining} ${1 + lift - 0.88 * collapse})`,
       )
       cursor += glyph.width * remaining
     }
@@ -96,7 +99,8 @@ export function animateOpening(screen: HTMLDivElement, crest: HTMLImageElement, 
   const rim = mark.querySelector<SVGPathElement>('.intro-rim')!
   const draw = Array.from(mark.querySelectorAll<SVGGElement>('[data-word]'), line)
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-  const duration = reduced ? 1250 : 5400
+  const badgeReady = 2430
+  const duration = reduced ? 1250 : 3900
   let travel = 0,
     endX = 0,
     endY = 0,
@@ -118,19 +122,19 @@ export function animateOpening(screen: HTMLDivElement, crest: HTMLImageElement, 
   let request = 0
   function paint(now: number) {
     const elapsed = now - started
-    const ms = reduced ? 3950 : elapsed
+    const ms = reduced ? badgeReady : elapsed
     if (elapsed >= duration) {
       done()
       return
     }
     draw.forEach((render) => render(ms, travel))
-    const stamp = smooth(ms, 3420, 3850)
+    const stamp = smooth(ms, 2150, badgeReady)
     opacity(frame, stamp)
     frame.setAttribute(
       'transform',
       `translate(108 72) scale(${1.09 - 0.09 * stamp}) translate(-108 -72)`,
     )
-    const color = smooth(ms, 4190, 4750)
+    const color = smooth(ms, 2860, 3400)
     opacity(ink, color)
     opacity(rim, 1 - color)
     mark.setAttribute(
@@ -139,14 +143,14 @@ export function animateOpening(screen: HTMLDivElement, crest: HTMLImageElement, 
     )
 
     // A shallow arc settles precisely on the live masthead even after rotation.
-    const fly = smooth(ms, 4000, 5240)
+    const fly = smooth(ms, 2710, 3780)
     const arc = Math.sin(Math.PI * fly)
     const x = endX * (fly + arc * 0.048)
     const y = endY * (fly - arc * 0.063)
     const scale = mix(1, endScale, fly + arc * 0.132)
     mark.style.transform = `translate(${x}px, ${y}px) scale(${scale})`
-    opacity(background, 1 - smooth(ms, 4530, 5330))
-    opacity(skip, 1 - smooth(ms, 4130, 4520))
+    opacity(background, 1 - smooth(ms, 3260, 3840))
+    opacity(skip, 1 - smooth(ms, 2800, 3090))
     if (reduced) opacity(screen, 1 - smooth(elapsed, 1050, duration))
     request = requestAnimationFrame(paint)
   }
