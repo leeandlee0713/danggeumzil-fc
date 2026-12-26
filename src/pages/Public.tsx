@@ -58,14 +58,14 @@ function Product({ index, close }: { index: number; close: () => void }) {
     <Modal wide title={index === 0 ? '클럽 엠블럼' : '홈 유니폼'} close={close}>
       <div className="product">
         {index === 0 ? (
-          <img className="w-3/5" src={LOGO.color} alt="당금질FC DGZ 모노그램" />
+          <img className="w-3/5" src={LOGO.color} alt="당금질FC DG 모노그램" />
         ) : (
           <Kit className="w-full h-full" detail />
         )}
       </div>
       <p className="mt-5 leading-7 text-[15px]">
         {index === 0
-          ? '당금질FC의 이니셜 DGZ를 한 글자처럼 연결했습니다. 크림색 글자에 버건디와 크림슨 레드 테두리를 두르고, 양옆과 아래 끝을 뾰족하게 다듬었습니다.'
+          ? 'DANGSU의 D와 GEUMGOK의 G를 같은 크기로 나란히 배치했습니다. 두 글자를 감싼 버건디와 크림슨 레드 테두리가 아래에서 V자로 만납니다.'
           : '레드와 화이트 세로 줄무늬에 붓 자국을 살렸습니다. 가슴에는 흰 테두리를 두른 검은색 DANGGUMZIL을 새기고, 목과 소매 끝은 흰색으로 마감했습니다.'}
       </p>
     </Modal>
@@ -124,7 +124,7 @@ export function PublicHome() {
             {slide === 0 ? (
               <Kit detail className="show-kit" />
             ) : (
-              <img src={LOGO.color} alt="DGZ 엠블럼" className="show-crest" />
+              <img src={LOGO.color} alt="DG 엠블럼" className="show-crest" />
             )}
           </div>
           <div className="switcher">

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { ChevronsRight } from 'lucide-react'
-import { LOGO } from '../brand'
+import { dg } from '../artwork/dg'
+import { animateOpening, words } from '../artwork/opening'
 
 // Show on entry, including a deep link, and on every reload of the home route.
 // Hash navigation within the app does not mount a new opening.
@@ -12,12 +13,13 @@ export function playOnEntry() {
 
 export function Opening({ done }: { done: () => void }) {
   const panel = useRef<HTMLDivElement>(null)
-  const symbol = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const screen = panel.current!
-    const mark = symbol.current!
     const crest = document.querySelector<HTMLImageElement>('.mast .brand img')!
     const previousOverflow = document.body.style.overflow
+    const root = document.documentElement
+    const previousGutter = root.style.scrollbarGutter
+    if (window.innerWidth > root.clientWidth) root.style.scrollbarGutter = 'stable'
     const others = Array.from(screen.parentElement!.children).filter(
       (el): el is HTMLElement => el instanceof HTMLElement && el !== screen && !el.inert,
     )
@@ -26,32 +28,19 @@ export function Opening({ done }: { done: () => void }) {
     })
     document.body.style.overflow = 'hidden'
     window.scrollTo(0, 0)
-    function measure() {
-      const to = crest.getBoundingClientRect()
-      mark.style.setProperty('--end-x', to.left + to.width / 2 - screen.clientWidth / 2 + 'px')
-      mark.style.setProperty('--end-y', to.top + to.height / 2 - screen.clientHeight / 2 + 'px')
-      mark.style.setProperty('--end-scale', String(to.width / mark.offsetWidth))
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(screen)
-    observer.observe(crest)
+    const stop = animateOpening(screen, crest, done)
     const escape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') done()
     }
     window.addEventListener('keydown', escape)
-    const timeout = window.setTimeout(
-      done,
-      matchMedia('(prefers-reduced-motion: reduce)').matches ? 1250 : 5400,
-    )
     return () => {
-      clearTimeout(timeout)
+      stop()
       window.removeEventListener('keydown', escape)
       document.body.style.overflow = previousOverflow
+      root.style.scrollbarGutter = previousGutter
       others.forEach((el) => {
         el.inert = false
       })
-      observer.disconnect()
     }
   }, [done])
 
@@ -66,21 +55,29 @@ export function Opening({ done }: { done: () => void }) {
       <div className="intro-red" aria-hidden="true">
         <div className="intro-stripe" />
       </div>
-      <div className="intro-script" aria-label="DANGSU FC GEUMGOK">
-        <div className="intro-top">
-          <span>DANGSU</span>
-        </div>
-        <div className="intro-fc">
-          <span>FC</span>
-        </div>
-        <div className="intro-bottom">
-          <span>GEUMGOK</span>
-        </div>
-      </div>
-      <div ref={symbol} className="intro-mark" aria-hidden="true">
-        <img src={LOGO.white} alt="" />
-        <img src={LOGO.color} alt="" />
-      </div>
+      <svg
+        className="intro-mark"
+        viewBox="0 0 216 144"
+        role="img"
+        aria-label="DANGSU FC GEUMGOK · DG"
+        fillRule="evenodd"
+      >
+        <g className="intro-frame" opacity="0">
+          <g className="intro-ink">
+            <path fill="#5A0B18" d={dg.outer} />
+            <path fill="#C8102E" d={dg.red} />
+            <path fill="#5A0B18" d={dg.core} />
+          </g>
+          <path className="intro-rim" fill="#fff" d={dg.outer + dg.red} />
+        </g>
+        {words.map((word) => (
+          <g key={word} data-word={word} opacity="0">
+            {Array.from(word, (_, i) => (
+              <path key={i} />
+            ))}
+          </g>
+        ))}
+      </svg>
       <button type="button" className="skip-opening" onClick={done}>
         건너뛰기 <ChevronsRight size={16} />
       </button>

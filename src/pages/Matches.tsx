@@ -443,7 +443,7 @@ export function Dashboard() {
               <p>경기를 등록하면 이곳에서 참석 여부를 투표할 수 있습니다.</p>
               <Add label="경기 등록" action={() => setEditing(true)} />
             </div>
-            <img alt="DGZ" src={LOGO.color} />
+            <img alt="DG" src={LOGO.color} />
           </div>
         )}
         <div className="shortcuts">

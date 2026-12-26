@@ -23,7 +23,7 @@
 
 | 항목                                        | 위치                                                             |
 | ------------------------------------------- | ---------------------------------------------------------------- |
-| 컬러 및 흰색 로고                           | `public/assets/logo-dgz.svg`, `public/assets/logo-dgz-white.svg` |
+| 컬러 및 흰색 로고                           | `public/assets/logo-dg.svg`, `public/assets/logo-dg-white.svg` |
 | 로고 경로와 유니폼                          | `src/brand.ts`, `src/components/Kit.tsx`                         |
 | 카카오톡 공유 이미지와 사이트 아이콘        | `public/assets/cover.jpg`, `index.html`                          |
 | 공개 팀 정보 및 회칙                        | `src/data/club.ts`                                               |
@@ -34,6 +34,8 @@
 | 입력 형식                                   | `src/data/types.ts`                                              |
 
 팀에서 제공하지 않은 정보와 사진은 비워 두었습니다. 공유 선수와 경기 목록에는 서버 응답만 사용합니다.
+
+DG 엠블럼의 벡터 원본은 `src/artwork/dg.ts`입니다. 오프닝의 마지막 글자 모양도 같은 원본을 사용합니다. 수정 후 Node.js 24 이상에서 `node scripts/export-dg.mjs`를 실행하면 컬러와 흰색 SVG가 갱신됩니다. 작은 탭 아이콘은 `public/assets/dg-icon.svg`, 링크 미리보기는 `public/assets/cover.jpg`입니다.
 
 ## 서버 설정
 

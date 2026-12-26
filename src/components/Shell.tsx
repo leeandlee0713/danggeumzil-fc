@@ -51,7 +51,7 @@ function Login({ complete }: { complete: () => void }) {
   }
   return (
     <form className="fields" onSubmit={submit}>
-      <img src={LOGO.color} className="w-24 mx-auto my-2" alt="DGZ" />
+      <img src={LOGO.color} className="w-24 mx-auto my-2" alt="DG" />
       <label>
         선수단 PIN
         <input
@@ -167,7 +167,7 @@ function Account({ close }: { close: () => void }) {
 function Brand() {
   return (
     <Link className="brand" to="/" aria-label="당금질FC 홈">
-      <img alt="DGZ" width="85" height="48" src={LOGO.color} />
+      <img alt="DG" width="81" height="54" src={LOGO.color} />
       <span>DANGGUMZIL FC</span>
     </Link>
   )
