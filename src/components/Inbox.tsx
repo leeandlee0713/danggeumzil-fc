@@ -239,7 +239,7 @@ function InboxList({ room }: { room: string }) {
             .map((p) => (
               <div key={p.id} className="flex items-center justify-between py-2 gap-4">
                 <b>
-                  #{p.number} {p.name}
+                  {p.number == null ? p.name : `#${p.number} ${p.name}`}
                 </b>
                 <button className="btn secondary small" onClick={() => void release(p.id)}>
                   연결 해제

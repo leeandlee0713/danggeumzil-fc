@@ -248,7 +248,7 @@ export function Ops() {
           {players.map((p) => (
             <div className="payment-row" key={p.id}>
               <b>
-                <span className="text-brand mr-2">{p.number}</span>
+                {p.number != null && <span className="text-brand mr-2">{p.number}</span>}
                 {p.name}
               </b>
               <select

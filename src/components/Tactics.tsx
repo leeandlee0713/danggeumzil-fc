@@ -100,7 +100,8 @@ function EditLineup({
                           <option value="">미배정</option>
                           {data.players.map((p) => (
                             <option key={p.id} value={p.id}>
-                              #{p.number} {p.name} {match.votes[p.id] ?? ''}
+                              {p.number == null ? p.name : `#${p.number} ${p.name}`}{' '}
+                              {match.votes[p.id] ?? ''}
                             </option>
                           ))}
                         </select>
@@ -177,7 +178,7 @@ export function Tactics({ match }: { match: Match }) {
                     >
                       {p ? (
                         <>
-                          <b>{p.number}</b>
+                          <b>{p.number ?? p.position}</b>
                           <span>{p.name}</span>
                         </>
                       ) : (

@@ -94,7 +94,7 @@ function Account({ close }: { close: () => void }) {
             <option value="">선수를 선택하세요</option>
             {data.players.map((p) => (
               <option key={p.id} value={p.id} disabled={p.linked && p.id !== player?.id}>
-                #{p.number} {p.name}
+                {p.number == null ? p.name : `#${p.number} ${p.name}`}
                 {p.linked && p.id !== player?.id ? ' · 다른 기기 연결 중' : ''}
               </option>
             ))}

@@ -3,7 +3,8 @@ import { useState, type FormEvent } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, Pencil, UsersRound } from 'lucide-react'
 import { useClub } from '../context/ClubContext'
 import { useAuth } from '../context/AuthContext'
-import { type Player, type Position, type RecordKey, type Stats, positions } from '../data/types'
+import { type Player, type RecordKey, type Stats, positions } from '../data/types'
+import { matchesPosition, roleCodes, roleGroup, roleName, type Role } from '../data/positions'
 import { getText, stat, uid } from '../lib'
 import { Add, Empty, Head, Modal, Save, Section, Tabs } from '../components/UI'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -24,14 +25,17 @@ function PlayerForm({ existing, close }: { existing?: Player; close: () => void 
   const { data, team } = useClub()
   const { player, connect } = useAuth()
   const [error, setError] = useState('')
-  const [position, setPosition] = useState<Position | ''>(existing?.position ?? '')
+  const [roles, setRoles] = useState<Role[]>(existing?.roles ?? [])
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const form = new FormData(e.currentTarget)
     const field = (name: string) => getText(form, name)
-    if (!field('name') || !position) return setError('이름과 포지션을 확인해 주세요.')
-    const number = Number(field('number'))
-    if (data.players.some((p) => p.number === number && p.id !== existing?.id))
+    if (!field('name') || !roles.length) return setError('이름과 포지션을 확인해 주세요.')
+    const number = field('number') === '' ? undefined : Number(field('number'))
+    if (
+      number !== undefined &&
+      data.players.some((p) => p.number === number && p.id !== existing?.id)
+    )
       return setError('다른 선수가 사용 중인 등번호입니다.')
     const stats: Stats = {}
     for (const [key] of labels)
@@ -43,8 +47,8 @@ function PlayerForm({ existing, close }: { existing?: Player; close: () => void 
         version: existing?.version,
         name: field('name'),
         number,
-        position,
-        secondary: field('secondary'),
+        position: roleGroup[roles[0]],
+        roles,
         nickname: field('nickname'),
         foot: field('foot'),
         bio: field('bio'),
@@ -68,9 +72,9 @@ function PlayerForm({ existing, close }: { existing?: Player; close: () => void 
           <input required maxLength={20} name="name" defaultValue={existing?.name} />
         </label>
         <label>
-          등번호
+          등번호 (선택)
           <input
-            required
+            placeholder="미정"
             type="number"
             min="0"
             max="99"
@@ -78,30 +82,31 @@ function PlayerForm({ existing, close }: { existing?: Player; close: () => void 
             defaultValue={existing?.number}
           />
         </label>
-        <label>
-          주 포지션
-          <select
-            required
-            value={position}
-            onChange={(e) => setPosition(e.target.value as Position)}
-          >
-            <option value="">선택</option>
-            {positions.map((p) => (
-              <option key={p}>{p}</option>
+        <fieldset className="full">
+          <legend className="text-sm font-bold">포지션</legend>
+          <p className="muted mt-1">
+            여러 개를 선택할 수 있습니다. 경기 참석 현황에는 첫 번째 포지션만 집계됩니다.
+          </p>
+          <div className="role-options">
+            {roleCodes.map((code) => (
+              <button
+                key={code}
+                type="button"
+                aria-pressed={roles.includes(code)}
+                onClick={() =>
+                  setRoles(
+                    roles.includes(code) ? roles.filter((v) => v !== code) : [...roles, code],
+                  )
+                }
+              >
+                <b>{code}</b> {roleName[code]}
+              </button>
             ))}
-          </select>
-        </label>
-        <label>
-          부 포지션
-          <select name="secondary" defaultValue={existing?.secondary}>
-            <option value="">선택 안 함</option>
-            {positions
-              .filter((p) => p !== position)
-              .map((p) => (
-                <option key={p}>{p}</option>
-              ))}
-          </select>
-        </label>
+          </div>
+          <p className="text-sm font-semibold" aria-live="polite">
+            {roles.length ? roles.join(' · ') : '포지션을 선택해 주세요.'}
+          </p>
+        </fieldset>
         <label>
           주발
           <select name="foot" defaultValue={existing?.foot}>
@@ -137,7 +142,9 @@ function PlayerForm({ existing, close }: { existing?: Player; close: () => void 
             {labels.map(
               ([key, label]) =>
                 key !== 'points' &&
-                (key !== 'clean' || position === 'GK') && (
+                (key !== 'clean' ||
+                  roles.includes('GK') ||
+                  existing?.stats.clean !== undefined) && (
                   <label key={key}>
                     {label}
                     {key === 'attendance' ? ' (%)' : ''}
@@ -203,7 +210,7 @@ function Records({ players, edit }: { players: Player[]; edit: (p: Player) => vo
               <tr key={p.id}>
                 <td>
                   <button className="font-bold" onClick={() => edit(p)}>
-                    <b className="text-brand mr-2">{p.number}</b>
+                    {p.number != null && <b className="text-brand mr-2">{p.number}</b>}
                     {p.name}
                   </button>
                 </td>
@@ -313,6 +320,11 @@ function Roster() {
   const { player, connect } = useAuth()
   const { toast } = useClub()
   const [filter, setFilter] = useState('ALL')
+  const [detail, setDetail] = useState<Role | ''>('')
+  function chooseGroup(group: string) {
+    setFilter(group)
+    setDetail('')
+  }
   const [edit, setEdit] = useState<Player | 'new' | null>(null)
   function openPlayer(p: Player) {
     if (p.canEdit) {
@@ -328,13 +340,36 @@ function Roster() {
         if (issue) toast(issue)
       })
   }
-  const shown = players.filter((p) => filter === 'ALL' || p.position === filter)
+  const matches = (code: Role) => matchesPosition(code, filter, detail)
+  const shown = players.filter((p) => p.roles.some(matches))
   return (
     <div className="wrap space-end">
       <Section title="선수단">
         <Add label="선수 등록" action={() => setEdit('new')} />
       </Section>
-      <Tabs label="포지션" items={['ALL', ...positions]} current={filter} change={setFilter} />
+      <div className="squad-filters">
+        <Tabs label="포지션" items={['ALL', ...positions]} current={filter} change={chooseGroup} />
+        {filter !== 'GK' && (
+          <select
+            aria-label="세부 포지션"
+            value={detail}
+            onChange={(e) => setDetail(e.target.value as Role | '')}
+          >
+            <option value="">세부 포지션 전체</option>
+            {roleCodes
+              .filter((code) => filter === 'ALL' || roleGroup[code] === filter)
+              .map((code) => (
+                <option key={code} value={code}>
+                  {code} · {roleName[code]}
+                </option>
+              ))}
+          </select>
+        )}
+        <span aria-live="polite">
+          {filter === 'ALL' && !detail ? '전체' : '부 포지션 포함'}{' '}
+          <strong>{shown.length}명</strong>
+        </span>
+      </div>
       {shown.length === 0 ? (
         <Empty icon={UsersRound}>
           {players.length ? '이 포지션에 등록된 선수가 없습니다.' : '등록된 선수가 없습니다.'}
@@ -346,7 +381,11 @@ function Roster() {
               key={p.id}
               className="player"
               onClick={() => openPlayer(p)}
-              aria-label={p.name + ' 프로필 및 기록 수정'}
+              aria-label={[
+                p.name,
+                ...p.roles.map((code) => roleName[code]),
+                p.canEdit ? '프로필 및 기록 수정' : '선수 프로필',
+              ].join(' · ')}
             >
               <div className="player-art">
                 <span>{p.position}</span>
@@ -354,15 +393,28 @@ function Roster() {
               </div>
               <div className="flex items-center justify-between gap-1 mt-3">
                 <b className="text-lg md:text-xl">
-                  <span className="text-brand mr-2">{p.number}</span>
+                  {p.number != null && <span className="text-brand mr-2">{p.number}</span>}
                   {p.name}
                   {player?.id === p.id && ' (나)'}
                 </b>
                 {p.canEdit && <Pencil size={14} />}
               </div>
-              <p className="text-sm font-semibold my-1">
-                {[p.position, p.secondary, p.foot, p.nickname].filter(Boolean).join(' · ')}
-              </p>
+              <span className="player-roles">
+                {p.roles.map((code) => (
+                  <span
+                    key={code}
+                    title={roleName[code]}
+                    data-match={(filter !== 'ALL' || detail !== '') && matches(code)}
+                  >
+                    {code}
+                  </span>
+                ))}
+              </span>
+              {(p.foot || p.nickname) && (
+                <p className="text-sm font-semibold my-1">
+                  {[p.foot, p.nickname].filter(Boolean).join(' · ')}
+                </p>
+              )}
               {p.bio && <p className="muted">{p.bio}</p>}
             </button>
           ))}
@@ -375,7 +427,7 @@ function Roster() {
         <PlayerForm
           existing={edit === 'new' ? undefined : edit}
           close={() => {
-            setFilter('ALL')
+            chooseGroup('ALL')
             setEdit(null)
           }}
         />

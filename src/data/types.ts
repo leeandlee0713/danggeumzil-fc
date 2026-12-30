@@ -1,3 +1,5 @@
+import type { Role } from './positions'
+
 export const positions = ['FW', 'MF', 'DF', 'GK'] as const
 export type Position = (typeof positions)[number]
 export type RecordKey = 'attendance' | 'goals' | 'assists' | 'clean' | 'mom'
@@ -9,9 +11,9 @@ export interface Player {
   linked?: boolean
   id: string
   name: string
-  number: number
+  number?: number
   position: Position
-  secondary?: string
+  roles: Role[]
   foot?: string
   nickname?: string
   bio?: string

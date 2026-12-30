@@ -273,6 +273,86 @@
   background: var(--red);
   color: white;
 }
+.squad-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+.squad-filters .tabs {
+  margin: 0;
+}
+.squad-filters select {
+  width: auto;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.squad-filters > span {
+  margin-left: auto;
+  font-size: 13px;
+  color: #6b7684;
+}
+.squad-filters strong {
+  color: #191f28;
+  font-size: 15px;
+  margin-left: 3px;
+}
+@media (max-width: 640px) {
+  .squad-filters .tabs {
+    width: 100%;
+  }
+  .squad-filters .tabs button {
+    flex: 1;
+    padding-inline: 6px;
+    min-height: 44px;
+  }
+}
+.role-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  gap: 6px;
+  margin: 12px 0;
+}
+.role-options button {
+  min-height: 44px;
+  padding: 6px 8px;
+  background: #f2f4f6;
+  color: #4e5968;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.role-options b {
+  margin-right: 3px;
+}
+.role-options [aria-pressed='true'] {
+  background: var(--red);
+  color: white;
+}
+.player-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.player-roles > span {
+  display: inline-flex;
+  justify-content: center;
+  min-width: 29px;
+  padding: 4px 5px;
+  background: #f2f4f6;
+  font: 700 16px/1 var(--display);
+  color: #454f5d;
+  border-radius: 5px;
+}
+.player-roles [data-match='true'] {
+  color: var(--red);
+  background: #fff0f3;
+}
 .player {
   text-align: left;
   align-self: start;

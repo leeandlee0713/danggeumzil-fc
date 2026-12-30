@@ -1,4 +1,6 @@
 // Deploy as dgz-fc with verify_jwt=false. Each protected action validates its own revocable session.
+import { roleGroup, validRoles } from './positions.ts'
+
 const api = Deno.env.get('SUPABASE_URL')!
 const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 const serverHeaders = {
@@ -120,9 +122,12 @@ function validate(op: string, payload: Record<string, unknown>) {
     }
   }
   if (op === 'player') {
-    const { number, position } = payload
-    need(typeof number === 'number' && Number.isInteger(number) && number >= 0 && number < 100)
-    need(typeof position === 'string' && ['GK', 'DF', 'MF', 'FW'].includes(position))
+    const { number, roles } = payload
+    need(
+      number === undefined ||
+        (typeof number === 'number' && Number.isInteger(number) && number >= 0 && number < 100),
+    )
+    need(validRoles(roles))
     const stats: Record<string, number> = {}
     for (const [k, v] of Object.entries(payload.stats as Record<string, unknown>)) {
       need(
@@ -138,9 +143,9 @@ function validate(op: string, payload: Record<string, unknown>) {
       ...version(payload.version),
       number,
       name: short(payload.name, 20),
-      position,
+      position: roleGroup[roles[0]],
+      roles,
       stats,
-      secondary: short(payload.secondary, 3, true),
       foot: short(payload.foot, 6, true),
       nickname: short(payload.nickname, 18, true),
       bio: short(payload.bio, 90, true),
